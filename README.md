@@ -1,0 +1,91 @@
+# Repertório das Giras — instalação
+
+App para celular com giras, banco de pontos, buscador e identificador de pontos a partir de links do YouTube. Tudo roda de graça numa conta Google: Google Planilhas guarda os dados, o Apps Script publica o app e o Gemini ouve os vídeos.
+
+**Arquivos**
+- `Code.gs`: servidor (banco, giras, identificador)
+- `Index.html`: o app
+- `appsscript.json`: configurações do projeto
+
+As 5 giras atuais (setembro a dezembro) já vêm cadastradas, com seus marcadores.
+
+---
+
+## 1. Criar a planilha e o projeto (10 min)
+
+1. Entre na **conta Google da casa** e crie uma planilha nova em sheets.new. Dê o nome de *Repertório TEULO*.
+2. Na planilha, abra **Extensões → Apps Script**.
+3. No arquivo `Código.gs`, apague tudo e cole o conteúdo de **Code.gs**.
+4. Clique em **＋ → HTML**, dê o nome **Index** (exatamente assim) e cole o conteúdo de **Index.html**.
+5. Abra **⚙ Configurações do projeto** e marque *"Mostrar arquivo de manifesto appsscript.json no editor"*. Volte ao editor, abra `appsscript.json` e substitua o conteúdo pelo do arquivo **appsscript.json**.
+6. Salve tudo (Ctrl+S).
+7. No topo do editor, escolha a função **setup** e clique em **Executar**.
+   - O Google vai pedir autorização. Clique em *Avançado → Acessar projeto (não seguro)*. O aviso aparece porque o app é da própria casa e não passou por verificação do Google.
+   - O setup cria as abas `Pontos`, `Giras`, `Repertorio` e `Envios`, cadastra as giras e liga a fila automática, que roda a cada 10 minutos.
+
+## 2. Chaves e senha (5 min)
+
+Em **⚙ Configurações do projeto → Propriedades do script → Adicionar propriedade**:
+
+| Propriedade | Valor | Obrigatória? |
+|---|---|---|
+| `GEMINI_API_KEY` | Chave grátis criada em **aistudio.google.com → Get API key → Create API key** | Sim, para o identificador |
+| `EDIT_PIN` | Uma senha numérica para quem monta giras e aprova pontos (ex.: curimba e mãe de santo) | Recomendada |
+| `YOUTUBE_API_KEY` | Chave para ler a descrição e os comentários dos vídeos (veja abaixo) | Opcional |
+
+**Como criar a `YOUTUBE_API_KEY` (grátis, 10.000 consultas/dia):**
+1. Acesse console.cloud.google.com e crie um projeto (ou use o que o AI Studio criou).
+2. Em **APIs e serviços → Biblioteca**, procure *YouTube Data API v3* e clique em **Ativar**.
+3. Em **Credenciais → Criar credenciais → Chave de API**, copie a chave.
+4. Recomendado: edite a chave e restrinja o uso só à *YouTube Data API v3*.
+
+Sem essa chave, o identificador funciona do mesmo jeito, mas não lê a descrição nem os comentários.
+
+**Opcionais**
+- `GEMINI_MODEL`: força um modelo específico. Sem ela, o app usa `gemini-3.5-flash` e, se esse modelo não existir mais, escolhe sozinho outro Flash disponível.
+- `USE_GOOGLE_SEARCH` = `sim`: o Gemini confere as letras na web (Letras, pontosdeumbanda etc.). Exige faturamento ativado no AI Studio, mas há 5.000 buscas grátis por mês.
+- `AUTO_APROVAR` = `sim`: os pontos entram no banco sem revisão. Não recomendado.
+- `PDU_LETRAS` = `sim`: traz a letra do pontosdeumbanda.com.br para comparar e usar. **Só ative com autorização do site.** Sem ela, o app usa de lá apenas o nome, a entidade e o link.
+
+## 3. Publicar o app (2 min)
+
+1. Clique em **Implantar → Nova implantação**. Em ⚙ *Selecionar tipo*, escolha **App da Web**.
+2. Preencha:
+   - **Executar como:** Eu
+   - **Quem pode acessar:** Qualquer pessoa
+3. Clique em **Implantar** e copie o **URL do app da Web**. Esse é o link para mandar no grupo da casa.
+4. No celular, abra o link e use *Adicionar à tela inicial*. Ele passa a funcionar como um app.
+
+**Para atualizar o código depois:** vá em **Implantar → Gerenciar implantações → ✎ → Versão: Nova versão → Implantar**. O link continua o mesmo.
+
+---
+
+## Como a casa usa
+
+- **Giras:** calendário no topo e pontos em ordem (abertura → chamada → entidades → mãe de santo por último → encerramento). Toque num ponto para ver a letra, ou no ▶ para ouvir o vídeo dentro do app, já no segundo em que o ponto começa. O **Modo gira** passa de ponto em ponto.
+- **Banco:** busca por nome, entidade ou trecho da letra, com filtro por linha. Também busca no pontosdeumbanda.com.br.
+- **Enviar link:** qualquer membro cola links do YouTube, um ou vários. O app:
+  1. lê a descrição e os comentários do vídeo, procurando a letra;
+  2. pede ao Gemini para ouvir o vídeo, separar cada ponto, escrever a letra e dizer a entidade e o segundo em que o ponto começa;
+  3. compara com o banco da casa, para evitar duplicados, e com o pontosdeumbanda.com.br, que confirma nome e entidade;
+  4. coloca o envio na fila de revisão.
+- **Revisar** (com a senha): para cada ponto dá para corrigir nome, entidade, linha e letra, ouvir o trecho, conferir no Letras, juntar com um ponto que já existe e, se quiser, já colocar numa gira. Depois é só tocar em **Aprovar selecionados**.
+- **Editor** (botão no topo): libera montar e editar giras, editar pontos e reordenar o fluxo. Também dá para editar direto na planilha.
+
+## Limites e cuidados
+
+- O Gemini só lê **vídeos públicos**. Vídeos privados ou não listados dão erro. O plano grátis aceita cerca de 8 horas de vídeo por dia, e no plano grátis o Google pode usar os dados para melhorar os produtos dele.
+- Cada análise pode levar de 1 a 2 minutos. O Apps Script para qualquer execução que passe de 6 minutos, então prefira vídeos de até uns 20 minutos.
+- O atabaque atrapalha a transcrição. Trechos que o Gemini não entendeu aparecem como `[?]`. A revisão humana é o que garante a letra certa.
+- Para fazer backup, use **Arquivo → Fazer uma cópia** na planilha.
+
+## Problemas comuns
+
+| Mensagem | O que fazer |
+|---|---|
+| "Falta configurar GEMINI_API_KEY" | Siga o passo 2. |
+| "Limite gratuito do Gemini atingido" | Espere algumas horas e toque em *Tentar de novo*. |
+| "Gemini (403)" ou "API key not valid" | Gere a chave de novo no AI Studio e substitua a propriedade. |
+| "Vídeo indisponível, privado ou não listado" | Use um vídeo público. |
+| Ficou "Analisando" por muito tempo | A fila automática tenta de novo depois de 15 minutos. |
+| Mudei o código e nada mudou | Publique uma *Nova versão* em Gerenciar implantações. |
