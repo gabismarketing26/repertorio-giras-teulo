@@ -44,7 +44,8 @@ Sem essa chave, o identificador funciona do mesmo jeito, mas não lê a descriç
 **Opcionais**
 - `GEMINI_MODEL`: força um modelo específico. Sem ela, o app usa `gemini-3.5-flash` e, se esse modelo não existir mais, escolhe sozinho outro Flash disponível.
 - `USE_GOOGLE_SEARCH` = `sim`: o Gemini confere as letras na web (Letras, pontosdeumbanda etc.). Exige faturamento ativado no AI Studio, mas há 5.000 buscas grátis por mês.
-- `AUTO_APROVAR` = `sim`: os pontos entram no banco sem revisão. Não recomendado.
+- `AUTO_APROVAR` = `nao`: desliga a aprovação automática, e tudo passa pela revisão manual. Por padrão ela fica ligada.
+- `AUTO_MIN`: confiança mínima para um ponto entrar sozinho no banco (padrão `0.6`).
 - `PDU_LETRAS` = `sim`: traz a letra do pontosdeumbanda.com.br para comparar e usar. **Só ative com autorização do site.** Sem ela, o app usa de lá apenas o nome, a entidade e o link.
 
 ## 3. Publicar o app (2 min)
@@ -91,6 +92,11 @@ Enquanto `LOGIN_URL` não existir, o app continua usando a senha `EDIT_PIN`.
 - **Vários pontos num vídeo:** cada ponto vira um item separado, com o segundo em que começa. Se o mesmo ponto é cantado de novo, entra uma vez só, com a observação "repete em mm:ss".
 - **Lives e vídeos longos** (mais de 40 min): são analisados em **trechos de 30 minutos**. Cada trecho roda numa execução, e a fila continua sozinha a cada 5 minutos, mostrando "parte 2 de 6". Para economizar a cota grátis, o vídeo é mandado com poucos quadros por segundo e em baixa resolução, já que o que importa é o áudio.
 - **Playlists:** cole o link da playlist e cada vídeo público dela, até 100, vira um envio separado. Isso exige a `YOUTUBE_API_KEY`. Mixes automáticos do YouTube (links `list=RD…`) são ignorados.
+- **Fila que anda sozinha:** é o comportamento padrão. Depois da análise:
+  - ponto novo com confiança de 60% ou mais entra **direto no banco** como **"A conferir"**. No Banco, o filtro "A conferir" lista esses pontos, e editar e salvar o ponto marca como conferido;
+  - ponto que já existe no banco só **ganha o link do vídeo**, se ainda não tiver um;
+  - **só os pontos com pouca certeza** vão para a aba Revisar.
+  Com o app aberto, todos os links enviados são processados em sequência. Com o app fechado, a fila automática continua a cada 5 minutos.
 - **Repetidos, para poupar cota:**
   1. **Antes de chamar o Gemini:** em vídeos de até 15 minutos, o título e a letra da descrição são comparados com o banco e com os títulos de outros envios. Se baterem, o envio vira **Repetido** sem gastar análise. Títulos genéricos como "Ponto de Ogum" nunca são pulados. Quem é editor pode tocar em **Analisar mesmo assim**.
   2. **Em lives longas:** cada parte recebe a lista dos pontos já achados nas partes anteriores, e o Gemini não transcreve de novo.

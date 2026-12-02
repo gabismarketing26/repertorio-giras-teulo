@@ -184,6 +184,7 @@ const ls={get(k){try{return localStorage.getItem(k)||''}catch(e){return ''}},set
 const SECS=[['ab','Abertura'],['ch','Chamada e saudação'],['en','Entidades'],['ms','Entidades da mãe de santo'],['fe','Encerramento']];
 const SECN=Object.fromEntries(SECS), SECI=Object.fromEntries(SECS.map(([k],i)=>[k,i]));
 const STN={novo:'Na fila',processando:'Analisando',revisar:'Para revisar',concluido:'No banco',erro:'Erro',descartado:'Descartado',duplicado:'Repetido'};
+STN.concluido='No banco';
 const COR={'Exu':'#9b1c1c','Pombagira':'#c2185b','Malandros':'#d12f2f','Caboclos':'#2f8a3a','Boiadeiros':'#8b5e34','Pretos Velhos':'#7a5a3a','Erês':'#e0559a','Baianos':'#c9a227','Marinheiros':'#2a7fd6','Ciganos':'#b0307a','Oxalá':'#8f8f99','Iemanjá':'#2a7fd6','Oxum':'#c9a000','Iansã':'#d18a00','Nanã':'#6b4fa0','Xangô':'#a0522d','Ogum':'#2453c4','Oxóssi':'#2f8a3a','Obaluaê':'#6d5a3a','Oxumarê':'#1f9a8a','Ossain':'#3c7a2a','Defumação':'#6f6a78','Abertura e encerramento':'#8f8f99'};
 let D=null,PM={},tab='giras',cur=null,edit=false,PIN=ls.get('pin'),SESS=ls.get('sess'),q='',fl='',fs=+ls.get('fs')||20,ext=null,lyL=[],lyI=0,pick=null,envAtual=null;
 
@@ -264,6 +265,7 @@ function showLy(i,play){
     h+=`<div class="links">${p.youtube?`<a class="btn sm" href="${esc(ytLink(p))}" target="_blank" rel="noopener">Abrir no YouTube</a>`:`<a class="btn sm" href="https:\/\/www.youtube.com/results?search_query=${encodeURIComponent('ponto de umbanda '+p.nome)}" target="_blank" rel="noopener">Buscar vídeo</a>`}
       <a class="btn sm" href="${esc(letrasLink(p.letra||p.nome))}" target="_blank" rel="noopener">Conferir no Letras</a>
       ${String(p.link_fonte||'').startsWith('https:')?`<a class="btn sm" href="${esc(p.link_fonte)}" target="_blank" rel="noopener">Fonte</a>`:''}</div>`;
+    if(p.status==='automatico')h+=`<p class="warn">Entrou sozinho pelo identificador: confira a letra e a entidade.${isEd()?' Ao salvar em “Editar”, ele passa a conferido.':''}</p>`;
     if(p.fonte_letra||p.enviado_por)h+=`<p class="muted">${p.fonte_letra?'Letra: '+esc(p.fonte_letra)+'. ':''}${p.enviado_por?'Enviado por '+esc(p.enviado_por)+'.':''}</p>`;
     if(isEd())h+=`<div class="card"><b>Adicionar a uma gira</b><div class="grid2" style="margin-top:8px"><select id="agG">${sorted().map(g=>`<option value="${esc(g.id)}" ${g.id===cur?'selected':''}>${esc(fd(g.data,{day:'2-digit',month:'short'}))} · ${esc(g.titulo)}</option>`).join('')}</select><select id="agS">${SECS.map(([k,n])=>`<option value="${k}" ${k==='en'?'selected':''}>${esc(n)}</option>`).join('')}</select></div><div class="acts"><button class="btn" type="button" data-a="addGira">Adicionar</button></div></div>`;
   } else h+=`<div class="lyt none">Ponto a definir.${isEd()?' Escolha um ponto do banco para este momento.':''}</div>`;
@@ -285,14 +287,14 @@ $('#dLy').addEventListener('keydown',e=>{if(e.target.matches('input,select,texta
 /* ---------- Banco ---------- */
 function vBanco(){
   $('#v').innerHTML=`<h2>Banco de pontos</h2><p class="sub">Busque por nome, entidade ou trecho da letra.</p>
-  <div class="search"><input id="q" type="search" placeholder="Ex.: Tranca Ruas, beira-mar…" value="${esc(q)}" autocomplete="off"><select id="fl" aria-label="Linha"><option value="">Todas as linhas</option>${D.linhas.map(l=>`<option ${l===fl?'selected':''}>${esc(l)}</option>`).join('')}</select></div>
+  <div class="search"><input id="q" type="search" placeholder="Ex.: Tranca Ruas, beira-mar…" value="${esc(q)}" autocomplete="off"><select id="fl" aria-label="Linha"><option value="">Todas as linhas</option><option value="__auto" ${fl==='__auto'?'selected':''}>A conferir (entraram sozinhos)</option>${D.linhas.map(l=>`<option ${l===fl?'selected':''}>${esc(l)}</option>`).join('')}</select></div>
   <div class="acts">${isEd()?'<button class="btn" type="button" data-a="novoP">+ Novo ponto</button>':''}<button class="btn" type="button" data-a="ext">Buscar no pontosdeumbanda.com.br</button></div>
   <div id="ext"></div><ul id="bl"></ul>`;
   listaBanco();renderExt();
 }
-function filtroBanco(){const t=nrm(q).trim();return D.pontos.filter(p=>(!fl||p.linha===fl)&&(!t||nrm(p.nome+' '+p.entidade+' '+p.linha+' '+p.letra).includes(t))).sort((a,b)=>a.nome.localeCompare(b.nome,'pt'))}
+function filtroBanco(){const t=nrm(q).trim();return D.pontos.filter(p=>(!fl||(fl==='__auto'?p.status==='automatico':p.linha===fl))&&(!t||nrm(p.nome+' '+p.entidade+' '+p.linha+' '+p.letra).includes(t))).sort((a,b)=>a.nome.localeCompare(b.nome,'pt'))}
 function listaBanco(){const L=filtroBanco();
-  $('#bl').innerHTML=`<li class="muted" style="padding:6px 0">${L.length} ponto${L.length===1?'':'s'}${D.pontos.length?'':' — o banco está vazio. Envie links na aba “Enviar link”.'}</li>`+L.map((p,i)=>`<li class="item" data-i="${i}"><button class="t" type="button" data-a="bly"><b>${esc(p.nome)}</b><span class="ent"><i class="dot" style="--c:${cor(p.linha,p.entidade)}"></i>${esc(p.entidade||p.linha||'—')}</span></button><span>${p.youtube?'<button class="ic" type="button" data-a="bplay" aria-label="Ouvir">▶</button>':''}</span></li>`).join('')}
+  $('#bl').innerHTML=`<li class="muted" style="padding:6px 0">${L.length} ponto${L.length===1?'':'s'}${D.pontos.length?'':' — o banco está vazio. Envie links na aba “Enviar link”.'}</li>`+L.map((p,i)=>`<li class="item" data-i="${i}"><button class="t" type="button" data-a="bly"><b>${esc(p.nome)}</b><span class="ent"><i class="dot" style="--c:${cor(p.linha,p.entidade)}"></i>${esc(p.entidade||p.linha||'—')}${p.status==='automatico'?' · <span class="tag duplicado">A conferir</span>':''}</span></button><span>${p.youtube?'<button class="ic" type="button" data-a="bplay" aria-label="Ouvir">▶</button>':''}</span></li>`).join('')}
 function renderExt(){const el=$('#ext');if(!el||!ext)return;
   el.innerHTML=`<div class="card"><b>pontosdeumbanda.com.br · “${esc(ext.q)}”</b>${ext.r.length?'':'<p class="muted">Nada encontrado. Tente outro trecho.</p>'}<ul>${ext.r.map((x,i)=>`<li class="item"><div><b>${esc(x.titulo)}</b><span class="muted">${esc(x.linha)}</span></div><span class="links" style="margin:0">${x.link?`<a class="btn sm" href="${esc(x.link)}" target="_blank" rel="noopener">Abrir</a>`:''}${isEd()?`<button class="btn sm" type="button" data-a="extNovo" data-x="${i}">Criar no banco</button>`:''}</span></li>`).join('')}</ul></div>`}
 
@@ -308,10 +310,10 @@ function vEnviar(){
   ${D.cfg.youtube?'':'<p class="muted">Playlists precisam da chave do YouTube configurada; vídeos avulsos funcionam sem ela.</p>'}
   <div class="acts"><button class="btn pri" id="eS">Enviar</button></div><p id="eSt" class="muted" aria-live="polite"></p></form>`}
   <h3 style="margin:22px 0 4px">Envios recentes</h3>
-  <ul>${L.length?L.map(e=>`<li class="item"><div><b>${esc(e.titulo_video||e.url)}</b><span class="muted">${esc(e.enviado_por)} · ${esc(fd(e.criado_em.slice(0,10),{day:'2-digit',month:'short'}))}${e.n?' · '+e.n+' ponto'+(e.n>1?'s':''):''}</span>${(e.status==='novo'||e.status==='processando'||e.status==='duplicado')&&e.progresso?`<div class="muted">${esc(e.progresso)}</div>`:''}${e.status==='erro'?`<div class="warn">${esc(e.erro)}</div>`:''}</div><span class="links" style="margin:0;justify-content:flex-end"><span class="tag ${esc(e.status)}">${esc(STN[e.status]||e.status)}</span>${(e.status==='erro'||e.status==='novo')&&!precisaLogin?`<button class="btn sm" type="button" data-a="proc" data-id="${esc(e.id)}">${e.status==='erro'?'Tentar de novo':'Analisar agora'}</button>`:''}${e.status==='duplicado'&&!e.n&&isEd()?`<button class="btn sm" type="button" data-a="forcar" data-id="${esc(e.id)}">Analisar mesmo assim</button>`:''}</span></li>`).join(''):'<li class="empty">Nenhum envio ainda.</li>'}</ul>`;
+  <ul>${L.length?L.map(e=>`<li class="item"><div><b>${esc(e.titulo_video||e.url)}</b><span class="muted">${esc(e.enviado_por)} · ${esc(fd(e.criado_em.slice(0,10),{day:'2-digit',month:'short'}))}${e.n?' · '+e.n+' ponto'+(e.n>1?'s':''):''}</span>${e.status!=='erro'&&e.progresso&&e.progresso!=='Na fila'?`<div class="muted">${esc(e.progresso)}</div>`:''}${e.status==='erro'?`<div class="warn">${esc(e.erro)}</div>`:''}</div><span class="links" style="margin:0;justify-content:flex-end"><span class="tag ${esc(e.status)}">${esc(STN[e.status]||e.status)}</span>${(e.status==='erro'||e.status==='novo')&&!precisaLogin?`<button class="btn sm" type="button" data-a="proc" data-id="${esc(e.id)}">${e.status==='erro'?'Tentar de novo':'Analisar agora'}</button>`:''}${e.status==='duplicado'&&!e.n&&isEd()?`<button class="btn sm" type="button" data-a="forcar" data-id="${esc(e.id)}">Analisar mesmo assim</button>`:''}</span></li>`).join(''):'<li class="empty">Nenhum envio ainda.</li>'}</ul>`;
 }
 async function processar(ids,forcar){
-  const lote=ids.slice(0,3);
+  const lote=ids.slice(0,60);
   for(let k=0;k<lote.length;k++){
     for(let t=0;t<12;t++){
       const el=$('#eSt'),ev0=D.envios.find(x=>x.id===lote[k]);
@@ -322,8 +324,9 @@ async function processar(ids,forcar){
     }
   }
   const e2=$('#eSt');if(e2)e2.textContent=ids.length>lote.length?`Os outros ${ids.length-lote.length} vídeos seguem na fila automática (um a cada poucos minutos).`:'';
-  const nr=D.envios.filter(e=>ids.includes(e.id)&&e.status==='revisar').length;
-  if(nr)toast(`${nr} vídeo${nr>1?'s':''} analisado${nr>1?'s':''}: aguardando revisão.`);
+  const fe=D.envios.filter(e=>ids.includes(e.id));
+  const ok=fe.filter(e=>e.status==='concluido').length,rv=fe.filter(e=>e.status==='revisar').length,dp=fe.filter(e=>e.status==='duplicado').length;
+  const m=[];if(ok)m.push(`${ok} já no banco`);if(rv)m.push(`${rv} para revisar`);if(dp)m.push(`${dp} repetido${dp>1?'s':''}`);if(m.length)toast(m.join(' · '));
 }
 
 /* ---------- Revisar ---------- */

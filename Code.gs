@@ -20,7 +20,9 @@
  *   EDIT_PIN         senha de edição usada só enquanto o login não estiver ativo
  *   GEMINI_MODEL     opcional (padrão gemini-3.5-flash; se não existir, escolhe outro Flash)
  *   USE_GOOGLE_SEARCH  "sim" p/ o Gemini conferir letras na web (exige faturamento ativo)
- *   AUTO_APROVAR     "sim" p/ cadastrar sem revisão (não recomendado)
+ *   AUTO_APROVAR     padrão: ligado. Pontos novos com confiança >= AUTO_MIN entram direto no banco como "A conferir".
+ *                    Use "nao" para revisar tudo manualmente.
+ *   AUTO_MIN         confiança mínima para entrar sozinho (padrão 0.6)
  *   PDU_LETRAS       "sim" só com autorização do pontosdeumbanda.com.br
  */
 
@@ -378,7 +380,7 @@ function limparPonto_(p, antigo, autor) {
     letra: String(p.letra || '').replace(/\r/g, '').replace(/\s+$/, '').slice(0, 20000),
     fonte_letra: limpa_(p.fonte_letra, 60),
     link_fonte: /^https:\/\//.test(p.link_fonte || '') ? limpa_(p.link_fonte, 400) : '',
-    status: 'aprovado',
+    status: p._status === 'automatico' ? 'automatico' : 'aprovado',
     enviado_por: antigo ? antigo.enviado_por : limpa_(p.enviado_por, 60),
     envio_id: antigo ? antigo.envio_id : limpa_(p.envio_id, 20),
     criado_em: antigo ? antigo.criado_em : agora_(),
@@ -607,6 +609,17 @@ function processar_(e, prazo) {
         e.erro = '';
         st.duplicado_de = dup;
         e.resultado = JSON.stringify(st);
+        // Ponto do banco ainda sem vídeo: ganha este link sem gastar análise.
+        if (dup.tipo === 'banco' && prop_('AUTO_APROVAR') !== 'nao') comLock_(() => {
+          const alvo = ler_('Pontos').find(x => x.id === dup.id);
+          if (alvo && !alvo.youtube) {
+            alvo.youtube = 'https://www.youtube.com/watch?v=' + e.video_id; alvo.inicio = '0';
+            alvo.atualizado_em = agora_(); alvo.atualizado_por = e.email || e.enviado_por;
+            upsert_('Pontos', alvo);
+            e.progresso += ' · link do vídeo adicionado ao ponto';
+            log_({ email: '', nome: 'Identificador automático (envio de ' + e.enviado_por + ')' }, 'adicionou link a ponto existente', alvo.nome);
+          }
+        });
         salvaEnvio_(e);
         return;
       }
@@ -644,10 +657,50 @@ function processar_(e, prazo) {
     if (st) e.resultado = JSON.stringify(st);
   }
   salvaEnvio_(e);
-  if (e.status === 'revisar' && prop_('AUTO_APROVAR') === 'sim') {
-    const pts = lerResultados_(e.id).filter(p => !(p.banco && p.banco[0] && p.banco[0].score > 0.6));
-    aprova_({ email: '', nome: 'Aprovação automática', papel: 'editor' }, e.id, pts, null);
+  if ((e.status === 'revisar' || e.status === 'duplicado') && prop_('AUTO_APROVAR') !== 'nao') {
+    try { comLock_(() => autoAprova_(e)); } catch (x) { }
   }
+}
+/**
+ * Fila que anda sozinha: depois da análise,
+ *  - ponto novo com confiança >= AUTO_MIN entra no banco como "A conferir" (status automatico);
+ *  - ponto que já está no banco só ganha o link do vídeo, se ainda não tiver;
+ *  - ponto que está em outro envio pendente é ignorado aqui;
+ *  - o que tiver pouca confiança fica para revisão manual.
+ */
+function autoAprova_(e) {
+  const minimo = Number(prop_('AUTO_MIN')) || 0.6;
+  const pts = lerResultados_(e.id);
+  const banco = ler_('Pontos');
+  const aceitar = [], sobra = [];
+  let novos = 0, links = 0;
+  pts.forEach(p => {
+    const b0 = p.banco && p.banco[0];
+    if (b0 && b0.score >= 0.75) {
+      const alvo = banco.find(x => x.id === b0.id);
+      if (alvo && !alvo.youtube) { aceitar.push(Object.assign({}, p, { mesclar_id: b0.id })); links++; }
+    } else if (p.outro_envio) {
+      // já está pendente em outro envio
+    } else if ((Number(p.confianca) || 0) >= minimo && p.letra) {
+      aceitar.push(Object.assign({}, p, { _status: 'automatico', link_fonte: (p.pdu && p.pdu[0] && p.pdu[0].link) || '' }));
+      novos++;
+    } else sobra.push(p);
+  });
+  if (!aceitar.length && !sobra.length && e.status === 'duplicado') return;
+  const robo = { email: '', nome: 'Identificador automático (envio de ' + e.enviado_por + ')', papel: 'editor' };
+  if (aceitar.length) aprova_(robo, e.id, aceitar, null);
+  const env = ler_('Envios').find(x => x.id === e.id);
+  if (sobra.length) {
+    salvaResultados_(e.id, sobra);
+    env.status = 'revisar';
+    env.progresso = (novos ? novos + ' adicionado(s) automaticamente; ' : '') + sobra.length + ' com pouca certeza para revisar';
+  } else {
+    env.status = aceitar.length ? 'concluido' : 'duplicado';
+    env.progresso = novos || links ? [novos ? novos + ' ponto(s) novo(s) no banco' : '', links ? links + ' link(s) adicionados a pontos existentes' : ''].filter(Boolean).join(' · ') : env.progresso;
+  }
+  env.atualizado_em = agora_();
+  upsert_('Envios', env);
+  Object.assign(e, env);
 }
 function limpaAchado_(p) {
   return {
