@@ -108,15 +108,13 @@ Enquanto `LOGIN_URL` não existir, o app continua usando a senha `EDIT_PIN`.
 
 ## Como a casa usa
 
-- **Giras:** calendário no topo e pontos em ordem (abertura → chamada → entidades → mãe de santo por último → encerramento). Toque num ponto para ver a letra, ou no ▶ para ouvir o vídeo dentro do app, já no segundo em que o ponto começa. O **Modo gira** passa de ponto em ponto.
-- **Banco:** busca por nome, entidade ou trecho da letra, com filtro por linha. Também busca no pontosdeumbanda.com.br.
-- **Enviar link:** qualquer membro cola links do YouTube, um ou vários. O app:
-  1. lê a descrição e os comentários do vídeo, procurando a letra;
-  2. pede ao Gemini para ouvir o vídeo, separar cada ponto, escrever a letra e dizer a entidade e o segundo em que o ponto começa;
-  3. compara com o banco da casa, para evitar duplicados, e com o pontosdeumbanda.com.br, que confirma nome e entidade;
-  4. coloca o envio na fila de revisão.
-- **Revisar** (com a senha): para cada ponto dá para corrigir nome, entidade, linha e letra, ouvir o trecho, conferir no Letras, juntar com um ponto que já existe e, se quiser, já colocar numa gira. Depois é só tocar em **Aprovar selecionados**.
-- **Editor** (botão no topo): libera montar e editar giras, editar pontos e reordenar o fluxo. Também dá para editar direto na planilha.
+- **Giras:** calendário no topo e pontos em ordem (abertura → chamada → entidades → mãe de santo por último → encerramento). Toque num ponto para ver a letra, ou no ▶ para ouvir o vídeo dentro do app, já no segundo em que o ponto começa. O **Modo gira** abre em tela cheia e passa de ponto em ponto deslizando o dedo para o lado.
+- **Montar a gira (editores):** toque em **Editar fluxo** e segure o ⠿ para arrastar os pontos, inclusive de um momento para outro. **+ Do banco** (ou o botão de cada momento) abre a busca no banco com filtro por linha e entidade, prévia da letra e do áudio, e permite marcar vários pontos de uma vez. A gira só usa pontos do banco; pontos novos entram pela aba **Enviar**. Tudo é salvo na hora.
+- **Banco:** busca por nome, entidade ou trecho da letra. Os pontos aparecem agrupados por linha (Exu, Pombagira, Caboclos, orixás…); ao tocar numa linha aparecem as entidades dela para filtrar. Também dá para ordenar de A a Z ou pelos mais recentes. O filtro **A conferir** mostra os pontos que entraram sozinhos, com os botões “Está certo”, “Corrigir” e “Tirar do banco”.
+- **Enviar:** qualquer membro cola links do YouTube, um ou vários. O app lê a descrição e os comentários, ouve o vídeo com o Gemini, separa cada ponto, escreve a letra, identifica a entidade, pula repetidos e coloca no banco sozinho quando tem certeza.
+- **Fila:** mostra o que está chegando ao banco (para revisar, na fila, com erro, repetidos). Quem enviou pode tirar o próprio envio da fila com ✕; editores tiram qualquer um e podem limpar de uma vez os com erro ou repetidos.
+- **Conta** (botão no topo): nome, sair e, para administradores, os papéis dos membros e o histórico de alterações.
+- O app guarda uma cópia no celular: abre na hora e atualiza em segundo plano.
 
 ## Limites e cuidados
 

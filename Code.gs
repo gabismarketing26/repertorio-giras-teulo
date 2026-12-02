@@ -349,9 +349,10 @@ function getData_(me) {
   const contagem = {};
   const shR = aba_('Resultados'), nR = shR.getLastRow();
   if (nR > 1) shR.getRange(2, 2, nR - 1, 1).getValues().forEach(r => { const k = String(r[0]); if (k) contagem[k] = (contagem[k] || 0) + 1; });
-  const envios = ler_('Envios').map(e => ({
+  const envios = ler_('Envios').filter(e => e.status !== 'removido').map(e => ({
     id: e.id, url: e.url, video_id: e.video_id, titulo_video: e.titulo_video, enviado_por: e.enviado_por, obs: e.obs,
-    criado_em: e.criado_em, status: e.status, erro: e.erro, progresso: e.progresso, n: contagem[e.id] || 0
+    criado_em: e.criado_em, status: e.status, erro: e.erro, progresso: e.progresso, n: contagem[e.id] || 0,
+    meu: !!(me && me.email && String(e.email || '').toLowerCase() === String(me.email).toLowerCase())
   })).reverse().slice(0, 120);
   const ed = me && (me.papel === 'editor' || me.papel === 'admin');
   const out = {
@@ -531,7 +532,7 @@ function enviarLinks(cred, texto, nome, obs) {
     const novos = [], repetidos = [], linhas = [];
     const quem = loginAtivo_() ? (m.nome || m.email) : (limpa_(nome, 60) || 'Anônimo');
     ids.forEach(v => {
-      const ja = envios.find(e => e.video_id === v && e.status !== 'erro' && e.status !== 'descartado');
+      const ja = envios.find(e => e.video_id === v && e.status !== 'erro' && e.status !== 'descartado' && e.status !== 'removido');
       if (ja || noBanco[v]) { repetidos.push(v); return; }
       const e = { id: uid_(), url: 'https://www.youtube.com/watch?v=' + v, video_id: v, titulo_video: '', enviado_por: quem, obs: limpa_(obs, 300), criado_em: agora_(), status: 'novo', resultado: '', erro: '', atualizado_em: agora_(), email: m.email || '', progresso: 'Na fila', duracao: '' };
       linhas.push(e);
@@ -580,7 +581,14 @@ function minutosDesde_(iso) {
   return (Date.now() - d.getTime()) / 60000;
 }
 function fmtT_(s) { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), mm = Math.floor(s % 3600 / 60), ss = s % 60; return (h ? h + ':' + String(mm).padStart(2, '0') : mm) + ':' + String(ss).padStart(2, '0'); }
-function salvaEnvio_(e) { e.atualizado_em = agora_(); comLock_(() => upsert_('Envios', e)); }
+function salvaEnvio_(e) {
+  e.atualizado_em = agora_();
+  comLock_(() => {
+    const atual = ler_('Envios').find(x => x.id === e.id);
+    if (atual && atual.status === 'removido') { e.status = 'removido'; return; }
+    upsert_('Envios', e);
+  });
+}
 
 /**
  * Vídeos de até 40 min: uma análise. Mais longos: trechos de 30 min, um por chamada, retomando de onde parou.
@@ -690,6 +698,7 @@ function autoAprova_(e) {
   const robo = { email: '', nome: 'Identificador automático (envio de ' + e.enviado_por + ')', papel: 'editor' };
   if (aceitar.length) aprova_(robo, e.id, aceitar, null);
   const env = ler_('Envios').find(x => x.id === e.id);
+  if (!env || env.status === 'removido') return;
   if (sobra.length) {
     salvaResultados_(e.id, sobra);
     env.status = 'revisar';
@@ -792,6 +801,30 @@ function descartarEnvio(cred, id) {
     const e = ler_('Envios').find(x => x.id === id);
     if (e) { e.status = 'descartado'; e.atualizado_em = agora_(); upsert_('Envios', e); log_(m, 'descartou envio', e.titulo_video || e.url); }
     return dados_(m);
+  });
+}
+/**
+ * Tira envios da fila (não apaga pontos que já entraram no banco).
+ * Editores removem qualquer um; membros só os que eles mesmos enviaram.
+ */
+function removerEnvios(cred, ids) {
+  ids = [].concat(ids || []).map(String);
+  let m;
+  if (loginAtivo_()) m = exigeMembro_(cred);
+  else m = exigeEd_(cred);
+  const ed = m.papel === 'editor' || m.papel === 'admin';
+  return comLock_(() => {
+    const todos = ler_('Envios');
+    let n = 0;
+    todos.forEach(e => {
+      if (ids.indexOf(e.id) < 0 || e.status === 'removido') return;
+      const dono = m.email && String(e.email || '').toLowerCase() === m.email.toLowerCase();
+      if (!ed && !dono) return;
+      e.status = 'removido'; e.atualizado_em = agora_(); upsert_('Envios', e); n++;
+      log_(m, 'tirou da fila', e.titulo_video || e.url);
+    });
+    if (!n) throw new Error('Nada removido: só quem enviou ou um editor pode tirar da fila.');
+    const out = dados_(m); out.removidos = n; return out;
   });
 }
 /**
