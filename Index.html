@@ -167,6 +167,10 @@ dialog::backdrop{background:rgba(10,8,14,.55)}
 
 <script>
 {
+
+/* O Google altera campos de texto e iframes escritos dentro de scripts; usamos marcadores x-ta/x-if e trocamos pelo elemento real. */
+const upg=el=>{const n=document.createElement(el.tagName==='X-TA'?'textarea':'iframe');for(const a of el.attributes)n.setAttribute(a.name,a.value);if(n.tagName==='TEXTAREA')n.value=el.textContent;el.replaceWith(n)};
+new MutationObserver(()=>{for(const el of document.querySelectorAll('x-ta,x-if'))upg(el)}).observe(document.body,{childList:true,subtree:true});
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const run=(fn,...a)=>new Promise((ok,ko)=>google.script.run.withSuccessHandler(ok).withFailureHandler(ko)[fn](...a));
@@ -238,7 +242,7 @@ function moveRep(i,d){const L=plain(cur),j=i+d;if(!L[j]||L[j].secao!==L[i].secao
 
 /* ---------- Letra / player ---------- */
 function openLy(list,i,play){lyL=list;showLy(i,play);if(!$('#dLy').open)$('#dLy').showModal()}
-function player(p,auto){const v=vidOf(p.youtube);return v?`<div class="pl"><iframe src="https://www.youtube-nocookie.com/embed/${v}?start=${+p.inicio||0}&playsinline=1&rel=0${auto?'&autoplay=1':''}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="Vídeo do ponto"></iframe></div>`:''}
+function player(p,auto){const v=vidOf(p.youtube);return v?`<div class="pl"><x-if src="https://www.youtube-nocookie.com/embed/${v}?start=${+p.inicio||0}&playsinline=1&rel=0${auto?'&autoplay=1':''}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="Vídeo do ponto"></x-if></div>`:''}
 function showLy(i,play){
   lyI=Math.max(0,Math.min(i,lyL.length-1));const it=lyL[lyI],p=it.p,r=it.r;
   $('#lyPos').textContent=r?`${lyI+1} de ${lyL.length} · ${SECN[r.secao]}`:`Banco · ${lyI+1} de ${lyL.length}`;
@@ -287,7 +291,7 @@ function vEnviar(){
   const L=D.envios.slice(0,30);
   $('#v').innerHTML=`<h2>Enviar links do YouTube</h2><p class="sub">Cole links de vídeos com pontos. A ferramenta ouve o vídeo, separa cada ponto, escreve a letra e identifica a entidade. Depois alguém da curimba revisa e o ponto entra no banco.</p>
   ${D.cfg.gemini?'':'<p class="warn">O identificador ainda não foi configurado (falta a chave do Gemini). Os links ficam guardados na fila mesmo assim.</p>'}
-  <form class="card" id="fE"><label class="f">Links (um por linha)<textarea id="eL" rows="4" placeholder="https://youtu.be/…" required></textarea></label>
+  <form class="card" id="fE"><label class="f">Links (um por linha)<x-ta id="eL" rows="4" placeholder="https://youtu.be/…" required></x-ta></label>
   <div class="grid2"><label class="f">Seu nome<input id="eN" value="${esc(ls.get('nome'))}" autocomplete="name" required></label><label class="f">Observação (opcional)<input id="eO" placeholder="Ex.: ponto do Sr. Tranca Ruas da casa"></label></div>
   <div class="acts"><button class="btn pri" id="eS">Enviar</button></div><p id="eSt" class="muted" aria-live="polite"></p></form>
   <h3 style="margin:22px 0 4px">Envios recentes</h3>
@@ -322,7 +326,7 @@ async function abrirEnv(id){
     <label class="f">Nome<input data-k="nome" value="${esc(p.nome)}"></label>
     <div class="grid2"><label class="f">Entidade foco<input data-k="entidade" value="${esc(p.entidade)}"></label><label class="f">Linha<select data-k="linha">${D.linhas.map(l=>`<option ${l===p.linha?'selected':''}>${esc(l)}</option>`).join('')}</select></label></div>
     <div class="grid2"><label class="f">Começa em<input data-k="inicio" value="${fmtT(p.inicio)}" inputmode="numeric"></label><div style="align-self:end;margin:8px 0"><button class="btn sm" type="button" data-a="ePlay" data-t="${+p.inicio||0}">▶ Ouvir este ponto</button></div></div>
-    <label class="f">Letra <span class="muted">(fonte: ${esc(p.fonte_letra)})</span><textarea data-k="letra" rows="8">${esc(p.letra)}</textarea></label>
+    <label class="f">Letra <span class="muted">(fonte: ${esc(p.fonte_letra)})</span><x-ta data-k="letra" rows="8">${esc(p.letra)}</x-ta></label>
     ${p.observacao?`<p class="muted">${esc(p.observacao)}</p>`:''}
     <div class="mt"><div><b>No banco da casa:</b> <select data-k="mesclar" style="width:auto;flex:1"><option value="">Cadastrar como ponto novo</option>${(p.banco||[]).map(m=>`<option value="${esc(m.id)}" ${b0&&m.id===b0.id&&m.score>=0.6?'selected':''}>Já existe: ${esc(m.nome)} (${Math.round(m.score*100)}%) — completar este</option>`).join('')}</select></div>
     <div><b>pontosdeumbanda.com.br:</b> ${(p.pdu||[]).length?'':'<span class="muted">nada parecido encontrado</span>'}</div>
