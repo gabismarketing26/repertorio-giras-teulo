@@ -2,34 +2,47 @@
  * Repertório das Giras — TEULO
  * Google Apps Script + Google Planilhas.
  *
- * Abas da planilha (criadas pelo setup):
- *   Pontos      banco de pontos (nome, entidade, linha, youtube, início, letra, fontes)
+ * Abas da planilha (criadas/atualizadas pelo setup):
+ *   Pontos      banco de pontos (nome, entidade, linha, youtube, início, letra, fontes, autoria)
  *   Giras       calendário
  *   Repertorio  fluxo de cada gira (seção, ordem, ponto ou marcador)
- *   Envios      links enviados pelos membros + resultado do identificador
+ *   Envios      links enviados pelos membros + estado do identificador
+ *   Resultados  pontos encontrados em cada envio (um por linha)
+ *   Membros     quem entrou com Google e o papel de cada um (membro, editor, admin)
+ *   Historico   registro de quem fez cada alteração
  *
  * Propriedades do script (Configurações do projeto > Propriedades do script):
  *   GEMINI_API_KEY   obrigatória p/ o identificador (grátis em aistudio.google.com)
- *   YOUTUBE_API_KEY  opcional: lê descrição e comentários do vídeo
- *   EDIT_PIN         senha de edição (sem ela, qualquer um edita)
+ *   YOUTUBE_API_KEY  opcional: descrição, comentários, duração e PLAYLISTS
+ *   LOGIN_URL        link do app auxiliar "TEULO Login" (ativa o login com Google)
+ *   LOGIN_SECRET     segredo compartilhado com o app de login (gerado por gerarSegredoLogin)
+ *   ADMIN_EMAILS     e-mails de administradores, separados por vírgula
+ *   EDIT_PIN         senha de edição usada só enquanto o login não estiver ativo
  *   GEMINI_MODEL     opcional (padrão gemini-3.5-flash; se não existir, escolhe outro Flash)
  *   USE_GOOGLE_SEARCH  "sim" p/ o Gemini conferir letras na web (exige faturamento ativo)
  *   AUTO_APROVAR     "sim" p/ cadastrar sem revisão (não recomendado)
- *   PDU_LETRAS       "sim" só com autorização do pontosdeumbanda.com.br: traz a letra de lá p/ comparar
+ *   PDU_LETRAS       "sim" só com autorização do pontosdeumbanda.com.br
  */
 
 const COLS = {
-  Pontos: ['id', 'nome', 'entidade', 'linha', 'youtube', 'inicio', 'letra', 'fonte_letra', 'link_fonte', 'status', 'enviado_por', 'envio_id', 'criado_em', 'atualizado_em', 'obs'],
-  Giras: ['id', 'data', 'titulo', 'obs'],
+  Pontos: ['id', 'nome', 'entidade', 'linha', 'youtube', 'inicio', 'letra', 'fonte_letra', 'link_fonte', 'status', 'enviado_por', 'envio_id', 'criado_em', 'atualizado_em', 'obs', 'criado_por', 'atualizado_por'],
+  Giras: ['id', 'data', 'titulo', 'obs', 'atualizado_por'],
   Repertorio: ['id', 'gira_id', 'secao', 'ordem', 'ponto_id', 'rotulo', 'entidade'],
-  Envios: ['id', 'url', 'video_id', 'titulo_video', 'enviado_por', 'obs', 'criado_em', 'status', 'resultado', 'erro', 'atualizado_em']
+  Envios: ['id', 'url', 'video_id', 'titulo_video', 'enviado_por', 'obs', 'criado_em', 'status', 'resultado', 'erro', 'atualizado_em', 'email', 'progresso', 'duracao'],
+  Resultados: ['id', 'envio_id', 'ordem', 'json'],
+  Membros: ['email', 'nome', 'papel', 'criado_em', 'ultimo_acesso'],
+  Historico: ['id', 'quando', 'email', 'nome', 'acao', 'detalhe']
 };
 const SECOES = ['ab', 'ch', 'en', 'ms', 'fe'];
 const LINHAS = ['Abertura e encerramento', 'Defumação', 'Exu', 'Pombagira', 'Malandros', 'Caboclos', 'Boiadeiros',
   'Pretos Velhos', 'Erês', 'Baianos', 'Marinheiros', 'Ciganos', 'Oxalá', 'Iemanjá', 'Oxum', 'Iansã', 'Nanã', 'Xangô',
   'Ogum', 'Oxóssi', 'Obaluaê', 'Oxumarê', 'Ossain', 'Outros'];
+const PAPEIS = ['membro', 'editor', 'admin'];
 const PDU = 'https://www.pontosdeumbanda.com.br';
 const TZ = 'America/Sao_Paulo';
+const JANELA = 1800;          // vídeos longos: analisa em trechos de 30 min
+const LIMITE_UNICO = 2400;    // até 40 min: uma análise só
+const MAX_PLAYLIST = 100;
 
 /* ---------------- Web app ---------------- */
 
@@ -41,7 +54,7 @@ function doGet() {
 
 /* ---------------- Instalação ---------------- */
 
-/** Rode uma vez pelo editor: cria as abas, migra as giras e liga a fila automática. */
+/** Rode pelo editor: cria/atualiza as abas, migra as giras na 1ª vez e liga a fila automática (a cada 5 min). */
 function setup() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   if (!ss) throw new Error('Abra o Apps Script pela planilha (Extensões > Apps Script) e rode de novo.');
@@ -50,9 +63,34 @@ function setup() {
   const padrao = ss.getSheetByName('Página1') || ss.getSheetByName('Sheet1');
   if (padrao && ss.getSheets().length > 1 && padrao.getLastRow() === 0) ss.deleteSheet(padrao);
   if (!ler_('Giras').length) seed_();
+  migraResultados_();
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'processarFila').forEach(t => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('processarFila').timeBased().everyMinutes(10).create();
-  Logger.log('Pronto. Agora: Implantar > Nova implantação > App da Web.');
+  ScriptApp.newTrigger('processarFila').timeBased().everyMinutes(5).create();
+  Logger.log('Pronto.');
+}
+
+/** Rode pelo editor uma vez: cria o segredo do login. Copie o valor mostrado no registro para o app "TEULO Login". */
+function gerarSegredoLogin() {
+  const s = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Utilities.getUuid() + Date.now())).replace(/=+$/, '');
+  PropertiesService.getScriptProperties().setProperty('LOGIN_SECRET', s);
+  Logger.log('Copie este segredo para a propriedade LOGIN_SECRET do projeto TEULO Login:\n' + s);
+}
+
+/** Envios antigos guardavam os pontos dentro da coluna "resultado"; passa para a aba Resultados. */
+function migraResultados_() {
+  const envios = ler_('Envios');
+  let mudou = false;
+  envios.forEach(e => {
+    let r = null;
+    try { r = e.resultado ? JSON.parse(e.resultado) : null; } catch (x) { }
+    if (r && Array.isArray(r.pontos) && r.pontos.length) {
+      salvaResultados_(e.id, r.pontos);
+      delete r.pontos;
+      e.resultado = JSON.stringify(r);
+      mudou = true;
+    }
+  });
+  if (mudou) reescrever_('Envios', envios);
 }
 
 function seed_() {
@@ -108,16 +146,24 @@ function ss_() {
   const id = prop_('SHEET_ID');
   return id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
 }
+const ABAS_OK_ = {};
 function aba_(nome) {
   const s = ss_();
   let sh = s.getSheetByName(nome);
+  const c = COLS[nome];
   if (!sh) {
     sh = s.insertSheet(nome);
-    const c = COLS[nome];
     sh.getRange('A:Z').setNumberFormat('@');
     sh.getRange(1, 1, 1, c.length).setValues([c]).setFontWeight('bold');
     sh.setFrozenRows(1);
+  } else if (!ABAS_OK_[nome]) {
+    const h = sh.getRange(1, 1, 1, c.length).getValues()[0].map(String);
+    if (h.join('|') !== c.join('|')) {
+      sh.getRange('A:Z').setNumberFormat('@');
+      sh.getRange(1, 1, 1, c.length).setValues([c]).setFontWeight('bold');
+    }
   }
+  ABAS_OK_[nome] = 1;
   return sh;
 }
 function txt_(v) {
@@ -141,23 +187,32 @@ function reescrever_(nome, linhas) {
   if (n > 1) sh.getRange(2, 1, n - 1, c.length).clearContent();
   if (linhas.length) sh.getRange(2, 1, linhas.length, c.length).setValues(linhas.map(o => c.map(k => cel_(o[k]))));
 }
+function anexar_(nome, linhas) {
+  if (!linhas.length) return;
+  const sh = aba_(nome), c = COLS[nome], n = sh.getLastRow();
+  sh.getRange(n + 1, 1, linhas.length, c.length).setValues(linhas.map(o => c.map(k => cel_(o[k]))));
+}
+/** Atualiza a linha cuja 1ª coluna (id ou email) coincide; senão acrescenta. */
 function upsert_(nome, obj) {
   const sh = aba_(nome), c = COLS[nome], n = sh.getLastRow();
+  const chave = String(obj[c[0]]);
   const vals = [c.map(k => cel_(obj[k]))];
   if (n > 1) {
     const ids = sh.getRange(2, 1, n - 1, 1).getValues();
     for (let i = 0; i < ids.length; i++) {
-      if (String(ids[i][0]) === String(obj.id)) { sh.getRange(i + 2, 1, 1, c.length).setValues(vals); return; }
+      if (String(ids[i][0]) === chave) { sh.getRange(i + 2, 1, 1, c.length).setValues(vals); return; }
     }
   }
   sh.getRange(n + 1, 1, 1, c.length).setValues(vals);
 }
-function removerIds_(nome, ids) {
+function removerOnde_(nome, col, valores) {
   const sh = aba_(nome), n = sh.getLastRow();
   if (n < 2) return;
-  const col = sh.getRange(2, 1, n - 1, 1).getValues();
-  for (let i = col.length - 1; i >= 0; i--) if (ids.indexOf(String(col[i][0])) >= 0) sh.deleteRow(i + 2);
+  const idx = COLS[nome].indexOf(col) + 1;
+  const v = sh.getRange(2, idx, n - 1, 1).getValues();
+  for (let i = v.length - 1; i >= 0; i--) if (valores.indexOf(String(v[i][0])) >= 0) sh.deleteRow(i + 2);
 }
+function removerIds_(nome, ids) { removerOnde_(nome, COLS[nome][0], ids); }
 function comLock_(fn) {
   const l = LockService.getScriptLock();
   l.waitLock(25000);
@@ -165,31 +220,128 @@ function comLock_(fn) {
 }
 function uid_() { return Utilities.getUuid().replace(/-/g, '').slice(0, 10); }
 function agora_() { return Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd'T'HH:mm:ss"); }
-function exigePin_(pin) {
-  const p = prop_('EDIT_PIN');
-  if (p && String(pin || '') !== p) throw new Error('Senha de edição incorreta.');
-}
 function limpa_(s, max) { return String(s == null ? '' : s).trim().slice(0, max || 300); }
+
+/* ---------------- Login, papéis e histórico ---------------- */
+
+function loginAtivo_() { return !!(prop_('LOGIN_URL') && prop_('LOGIN_SECRET')); }
+function assina_(payload) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(payload, prop_('LOGIN_SECRET'))).replace(/=+$/, '');
+}
+/** Token = base64(json).assinatura — o app de login gera {e, t:'l', x}; aqui geramos a sessão {e, t:'s', x}. */
+function verifica_(tok, tipo) {
+  const partes = String(tok || '').split('.');
+  if (partes.length !== 2 || !prop_('LOGIN_SECRET')) return null;
+  if (assina_(partes[0]) !== partes[1].replace(/=+$/, '')) return null;
+  let o = null;
+  try { o = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(partes[0])).getDataAsString()); } catch (x) { return null; }
+  if (!o || !o.e || o.t !== tipo || !(Number(o.x) > Date.now())) return null;
+  return o;
+}
+function admins_() { return prop_('ADMIN_EMAILS').toLowerCase().split(/[\s,;]+/).filter(Boolean); }
+function membroPorEmail_(email) {
+  email = String(email || '').toLowerCase();
+  const m = ler_('Membros').find(x => x.email.toLowerCase() === email);
+  if (m && admins_().indexOf(email) >= 0) m.papel = 'admin';
+  return m || null;
+}
+function membro_(cred) {
+  const o = verifica_(cred, 's');
+  return o ? membroPorEmail_(o.e) : null;
+}
+/** Quem está agindo. Com login ativo exige sessão; sem login, aceita a senha (EDIT_PIN) para edição. */
+function exigeMembro_(cred) {
+  if (!loginAtivo_()) return { email: '', nome: '', papel: 'membro' };
+  const m = membro_(cred);
+  if (!m) throw new Error('Faça login com sua conta Google.');
+  return m;
+}
+function exigeEd_(cred) {
+  if (!loginAtivo_()) {
+    const p = prop_('EDIT_PIN');
+    if (p && String(cred || '') !== p) throw new Error('Senha de edição incorreta.');
+    return { email: '', nome: 'Editor (senha)', papel: 'editor' };
+  }
+  const m = exigeMembro_(cred);
+  if (m.papel !== 'editor' && m.papel !== 'admin') throw new Error('Seu acesso é de membro: peça a um administrador para liberar a edição.');
+  return m;
+}
+function exigeAdmin_(cred) {
+  const m = exigeEd_(cred);
+  if (loginAtivo_() && m.papel !== 'admin') throw new Error('Só administradores podem fazer isso.');
+  return m;
+}
+function autor_(m) { return m.email || m.nome || ''; }
+function log_(m, acao, detalhe) {
+  try { anexar_('Historico', [{ id: uid_(), quando: agora_(), email: m.email || '', nome: m.nome || '', acao, detalhe: limpa_(detalhe, 400) }]); } catch (x) { }
+}
+/** Recebe o token do app de login e devolve uma sessão de 60 dias. */
+function entrar(tokenLogin) {
+  if (!loginAtivo_()) throw new Error('O login ainda não foi configurado.');
+  const o = verifica_(tokenLogin, 'l');
+  if (!o) throw new Error('Login expirado ou inválido. Tente entrar de novo.');
+  const email = String(o.e).toLowerCase();
+  return comLock_(() => {
+    let m = membroPorEmail_(email);
+    const novo = !m;
+    if (!m) m = { email, nome: email.split('@')[0], papel: admins_().indexOf(email) >= 0 ? 'admin' : 'membro', criado_em: agora_() };
+    m.ultimo_acesso = agora_();
+    upsert_('Membros', m);
+    if (novo) log_(m, 'entrou pela 1ª vez', email);
+    const p = Utilities.base64EncodeWebSafe(JSON.stringify({ e: email, t: 's', x: Date.now() + 60 * 864e5 })).replace(/=+$/, '');
+    return Object.assign(getData_(m), { sess: p + '.' + assina_(p) });
+  });
+}
+function setNome(cred, nome) {
+  const m = exigeMembro_(cred);
+  nome = limpa_(nome, 60);
+  if (!nome) throw new Error('Escreva um nome.');
+  return comLock_(() => { const antigo = m.nome; m.nome = nome; upsert_('Membros', m); log_(m, 'mudou o nome', antigo + ' → ' + nome); return getData_(m); });
+}
+function setPapel(cred, email, papel) {
+  const a = exigeAdmin_(cred);
+  if (PAPEIS.indexOf(papel) < 0) throw new Error('Papel inválido.');
+  return comLock_(() => {
+    const m = membroPorEmail_(email);
+    if (!m) throw new Error('Membro não encontrado.');
+    if (admins_().indexOf(m.email.toLowerCase()) >= 0) throw new Error('Este administrador é fixo (ADMIN_EMAILS).');
+    m.papel = papel;
+    upsert_('Membros', m);
+    log_(a, 'mudou papel', m.email + ' → ' + papel);
+    return getData_(a);
+  });
+}
 
 /* ---------------- Leitura ---------------- */
 
-function getData() { return getData_(); }
-function getData_() {
-  const envios = ler_('Envios').map(e => {
-    let n = 0;
-    try { n = e.resultado ? (JSON.parse(e.resultado).pontos || []).length : 0; } catch (x) { }
-    return { id: e.id, url: e.url, video_id: e.video_id, titulo_video: e.titulo_video, enviado_por: e.enviado_por, obs: e.obs, criado_em: e.criado_em, status: e.status, erro: e.erro, n };
-  }).reverse().slice(0, 80);
-  return {
+function getData(cred) {
+  const m = loginAtivo_() ? membro_(cred) : null;
+  return getData_(m);
+}
+function getData_(me) {
+  const contagem = {};
+  const shR = aba_('Resultados'), nR = shR.getLastRow();
+  if (nR > 1) shR.getRange(2, 2, nR - 1, 1).getValues().forEach(r => { const k = String(r[0]); if (k) contagem[k] = (contagem[k] || 0) + 1; });
+  const envios = ler_('Envios').map(e => ({
+    id: e.id, url: e.url, video_id: e.video_id, titulo_video: e.titulo_video, enviado_por: e.enviado_por, obs: e.obs,
+    criado_em: e.criado_em, status: e.status, erro: e.erro, progresso: e.progresso, n: contagem[e.id] || 0
+  })).reverse().slice(0, 120);
+  const ed = me && (me.papel === 'editor' || me.papel === 'admin');
+  const out = {
     pontos: ler_('Pontos'), giras: ler_('Giras'), rep: ler_('Repertorio'), envios, linhas: LINHAS,
-    cfg: { gemini: !!prop_('GEMINI_API_KEY'), youtube: !!prop_('YOUTUBE_API_KEY'), pin: !!prop_('EDIT_PIN'), pduLetras: prop_('PDU_LETRAS') === 'sim' }
+    me: me ? { email: me.email, nome: me.nome, papel: me.papel } : null,
+    cfg: { login: loginAtivo_(), loginUrl: prop_('LOGIN_URL'), gemini: !!prop_('GEMINI_API_KEY'), youtube: !!prop_('YOUTUBE_API_KEY'), pin: !!prop_('EDIT_PIN'), pduLetras: prop_('PDU_LETRAS') === 'sim' }
   };
+  if (ed || (!loginAtivo_())) out.historico = ler_('Historico').slice(-80).reverse();
+  if (me && me.papel === 'admin') out.membros = ler_('Membros').map(x => Object.assign(x, { papel: admins_().indexOf(x.email.toLowerCase()) >= 0 ? 'admin' : x.papel, fixo: admins_().indexOf(x.email.toLowerCase()) >= 0 }));
+  return out;
 }
 function checkPin(pin) { const p = prop_('EDIT_PIN'); return !p || String(pin || '') === p; }
+function dados_(m) { return getData_(loginAtivo_() ? m : null); }
 
 /* ---------------- Pontos ---------------- */
 
-function limparPonto_(p, antigo) {
+function limparPonto_(p, antigo, autor) {
   const vid = videoId_(p.youtube || '');
   return {
     id: antigo ? antigo.id : uid_(),
@@ -206,19 +358,23 @@ function limparPonto_(p, antigo) {
     envio_id: antigo ? antigo.envio_id : limpa_(p.envio_id, 20),
     criado_em: antigo ? antigo.criado_em : agora_(),
     atualizado_em: agora_(),
-    obs: limpa_(p.obs, 500)
+    obs: limpa_(p.obs, 500),
+    criado_por: antigo ? (antigo.criado_por || autor) : autor,
+    atualizado_por: autor
   };
 }
-function savePonto(pin, p) {
-  exigePin_(pin);
+function savePonto(cred, p) {
+  const m = exigeEd_(cred);
   return comLock_(() => {
     const antigo = p.id ? ler_('Pontos').find(x => x.id === p.id) : null;
-    upsert_('Pontos', limparPonto_(p, antigo));
-    return getData_();
+    const novo = limparPonto_(p, antigo, autor_(m));
+    upsert_('Pontos', novo);
+    log_(m, antigo ? 'editou ponto' : 'criou ponto', novo.nome);
+    return dados_(m);
   });
 }
-function deletePonto(pin, id) {
-  exigePin_(pin);
+function deletePonto(cred, id) {
+  const m = exigeEd_(cred);
   return comLock_(() => {
     const ponto = ler_('Pontos').find(x => x.id === id);
     const rep = ler_('Repertorio');
@@ -226,18 +382,19 @@ function deletePonto(pin, id) {
     rep.forEach(r => { if (r.ponto_id === id) { r.ponto_id = ''; r.rotulo = ponto ? ponto.nome : r.rotulo; mudou = true; } });
     if (mudou) reescrever_('Repertorio', rep);
     removerIds_('Pontos', [id]);
-    return getData_();
+    log_(m, 'excluiu ponto', ponto ? ponto.nome : id);
+    return dados_(m);
   });
 }
 
 /* ---------------- Giras ---------------- */
 
-function saveGira(pin, g, copiarDe) {
-  exigePin_(pin);
+function saveGira(cred, g, copiarDe) {
+  const m = exigeEd_(cred);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(g.data || '')) throw new Error('Data inválida.');
   return comLock_(() => {
     const nova = !g.id;
-    const gira = { id: g.id || 'g' + uid_(), data: g.data, titulo: limpa_(g.titulo, 120) || 'Gira', obs: limpa_(g.obs, 500) };
+    const gira = { id: g.id || 'g' + uid_(), data: g.data, titulo: limpa_(g.titulo, 120) || 'Gira', obs: limpa_(g.obs, 500), atualizado_por: autor_(m) };
     upsert_('Giras', gira);
     if (nova) {
       const rep = ler_('Repertorio');
@@ -251,23 +408,27 @@ function saveGira(pin, g, copiarDe) {
       base.forEach(r => rep.push(Object.assign({}, r, { id: uid_(), gira_id: gira.id })));
       reescrever_('Repertorio', rep);
     }
-    return Object.assign(getData_(), { giraId: gira.id });
+    log_(m, nova ? 'criou gira' : 'editou gira', gira.data + ' ' + gira.titulo);
+    return Object.assign(dados_(m), { giraId: gira.id });
   });
 }
-function deleteGira(pin, id) {
-  exigePin_(pin);
+function deleteGira(cred, id) {
+  const m = exigeEd_(cred);
   return comLock_(() => {
+    const g = ler_('Giras').find(x => x.id === id);
     removerIds_('Giras', [id]);
     reescrever_('Repertorio', ler_('Repertorio').filter(r => r.gira_id !== id));
-    return getData_();
+    log_(m, 'excluiu gira', g ? g.data + ' ' + g.titulo : id);
+    return dados_(m);
   });
 }
 /** Substitui o fluxo inteiro de uma gira. itens: [{secao, ponto_id, rotulo, entidade}] na ordem desejada. */
-function saveRepertorio(pin, giraId, itens) {
-  exigePin_(pin);
+function saveRepertorio(cred, giraId, itens) {
+  const m = exigeEd_(cred);
   return comLock_(() => {
-    const ids = {}; ler_('Pontos').forEach(p => { ids[p.id] = 1; });
+    const ids = {}; ler_('Pontos').forEach(p => { ids[p.id] = p.nome; });
     const outros = ler_('Repertorio').filter(r => r.gira_id !== giraId);
+    const antes = ler_('Repertorio').filter(r => r.gira_id === giraId).length;
     const ord = {};
     const novos = (itens || []).slice(0, 200).map(it => {
       const secao = SECOES.indexOf(it.secao) >= 0 ? it.secao : 'en';
@@ -275,7 +436,9 @@ function saveRepertorio(pin, giraId, itens) {
       return { id: uid_(), gira_id: giraId, secao, ordem: ord[secao], ponto_id: ids[it.ponto_id] ? it.ponto_id : '', rotulo: limpa_(it.rotulo, 200), entidade: limpa_(it.entidade, 120) };
     });
     reescrever_('Repertorio', outros.concat(novos));
-    return getData_();
+    const g = ler_('Giras').find(x => x.id === giraId);
+    log_(m, 'alterou o fluxo da gira', (g ? g.data + ' ' + g.titulo : giraId) + ' (' + antes + ' → ' + novos.length + ' itens)');
+    return dados_(m);
   });
 }
 
@@ -293,80 +456,207 @@ function extrairIds_(texto) {
   String(texto || '').split(/[\s,;]+/).forEach(t => { const id = videoId_(t); if (id && out.indexOf(id) < 0) out.push(id); });
   return out;
 }
-function enviarLinks(texto, nome, obs) {
-  const ids = extrairIds_(texto).slice(0, 10);
+/** Playlists de verdade (ignora mixes automáticos RD…, "curtidos" LL e "assistir depois" WL). */
+function extrairPlaylists_(texto) {
+  const out = [];
+  String(texto || '').split(/[\s,;]+/).forEach(t => {
+    const m = t.match(/[?&]list=([A-Za-z0-9_-]{10,})/);
+    if (m && !/^(RD|UL|LL|WL)/.test(m[1]) && out.indexOf(m[1]) < 0) out.push(m[1]);
+  });
+  return out;
+}
+function expandePlaylist_(pl) {
+  const key = prop_('YOUTUBE_API_KEY');
+  if (!key) throw new Error('Para enviar playlists, configure a YOUTUBE_API_KEY.');
+  const ids = [];
+  let page = '';
+  for (let i = 0; i < Math.ceil(MAX_PLAYLIST / 50); i++) {
+    const r = busca_('https://www.googleapis.com/youtube/v3/playlistItems?part=contentDetails,status&maxResults=50&playlistId=' + encodeURIComponent(pl) + (page ? '&pageToken=' + page : '') + '&key=' + encodeURIComponent(key));
+    if (r.code !== 200) {
+      if (i === 0) throw new Error('Não consegui abrir a playlist (privada ou inexistente?).');
+      break;
+    }
+    const j = JSON.parse(r.text);
+    (j.items || []).forEach(it => {
+      const v = it.contentDetails && it.contentDetails.videoId;
+      const pub = !it.status || it.status.privacyStatus === 'public';
+      if (v && pub && ids.indexOf(v) < 0) ids.push(v);
+    });
+    page = j.nextPageToken || '';
+    if (!page || ids.length >= MAX_PLAYLIST) break;
+  }
+  return ids.slice(0, MAX_PLAYLIST);
+}
+/** Assinatura mantida: (cred, texto, nome, obs). Com login ativo, o nome vem da conta Google. */
+function enviarLinks(cred, texto, nome, obs) {
+  const m = exigeMembro_(cred);
+  let ids = extrairIds_(texto);
+  const pls = extrairPlaylists_(texto);
+  let daPlaylist = 0;
+  pls.forEach(pl => { expandePlaylist_(pl).forEach(v => { if (ids.indexOf(v) < 0) { ids.push(v); daPlaylist++; } }); });
+  ids = ids.slice(0, MAX_PLAYLIST + 10);
   if (!ids.length) throw new Error('Nenhum link do YouTube reconhecido.');
   return comLock_(() => {
     const envios = ler_('Envios');
     const umaHora = Utilities.formatDate(new Date(Date.now() - 3600e3), TZ, "yyyy-MM-dd'T'HH:mm:ss");
-    if (envios.filter(e => e.criado_em > umaHora).length > 60) throw new Error('Muitos envios na última hora. Tente mais tarde.');
+    if (envios.filter(e => e.criado_em > umaHora).length + ids.length > 300) throw new Error('Muitos envios na última hora. Tente mais tarde.');
     const noBanco = {}; ler_('Pontos').forEach(p => { const v = videoId_(p.youtube); if (v) noBanco[v] = 1; });
-    const novos = [], repetidos = [];
+    const novos = [], repetidos = [], linhas = [];
+    const quem = loginAtivo_() ? (m.nome || m.email) : (limpa_(nome, 60) || 'Anônimo');
     ids.forEach(v => {
       const ja = envios.find(e => e.video_id === v && e.status !== 'erro' && e.status !== 'descartado');
       if (ja || noBanco[v]) { repetidos.push(v); return; }
-      const e = { id: uid_(), url: 'https://www.youtube.com/watch?v=' + v, video_id: v, titulo_video: '', enviado_por: limpa_(nome, 60) || 'Anônimo', obs: limpa_(obs, 300), criado_em: agora_(), status: 'novo', resultado: '', erro: '', atualizado_em: agora_() };
-      upsert_('Envios', e);
+      const e = { id: uid_(), url: 'https://www.youtube.com/watch?v=' + v, video_id: v, titulo_video: '', enviado_por: quem, obs: limpa_(obs, 300), criado_em: agora_(), status: 'novo', resultado: '', erro: '', atualizado_em: agora_(), email: m.email || '', progresso: 'Na fila', duracao: '' };
+      linhas.push(e);
       novos.push(e.id);
     });
-    return Object.assign(getData_(), { novos, repetidos });
+    anexar_('Envios', linhas);
+    if (novos.length) log_(Object.assign({}, m, { nome: quem }), 'enviou links', novos.length + ' vídeo(s)' + (pls.length ? ' de ' + pls.length + ' playlist(s)' : ''));
+    return Object.assign(dados_(m), { novos, repetidos, daPlaylist });
   });
+}
+function lerResultados_(envioId) {
+  return ler_('Resultados').filter(r => r.envio_id === envioId).sort((a, b) => Number(a.ordem) - Number(b.ordem))
+    .map(r => { try { return JSON.parse(r.json); } catch (x) { return null; } }).filter(Boolean);
+}
+function salvaResultados_(envioId, pontos) {
+  removerOnde_('Resultados', 'envio_id', [envioId]);
+  anexar_('Resultados', pontos.map((p, i) => ({ id: uid_(), envio_id: envioId, ordem: i, json: JSON.stringify(p) })));
 }
 function getEnvio(id) {
   const e = ler_('Envios').find(x => x.id === id);
   if (!e) throw new Error('Envio não encontrado.');
   let r = null;
   try { r = e.resultado ? JSON.parse(e.resultado) : null; } catch (x) { }
+  r = r || {};
+  r.pontos = lerResultados_(id);
   return Object.assign({}, e, { resultado: r });
 }
-/** Processa um envio. Membros podem processar envios novos ou com erro; reprocessar um já analisado exige senha. */
-function processarEnvio(id, pin) {
+/** Processa (ou continua) um envio. Reprocessar um já analisado exige edição. */
+function processarEnvio(id, cred) {
   const e = ler_('Envios').find(x => x.id === id);
   if (!e) throw new Error('Envio não encontrado.');
-  if (e.status === 'revisar' || e.status === 'concluido' || e.status === 'descartado') exigePin_(pin);
-  if (e.status === 'processando' && minutosDesde_(e.atualizado_em) < 6) return getData_();
-  processar_(e);
-  return getData_();
+  let m = null;
+  if (e.status === 'revisar' || e.status === 'concluido' || e.status === 'descartado') {
+    m = exigeEd_(cred);
+    e.resultado = '';
+    log_(m, 'reanalisou envio', e.titulo_video || e.url);
+  } else if (loginAtivo_()) m = membro_(cred);
+  if (e.status === 'processando' && minutosDesde_(e.atualizado_em) < 8) return dados_(m);
+  processar_(e, Date.now() + 4 * 60e3);
+  return dados_(m);
 }
 function minutosDesde_(iso) {
   if (!iso) return 999;
   const d = new Date(iso.replace('T', ' ').replace(/-/g, '/'));
   return (Date.now() - d.getTime()) / 60000;
 }
-function processar_(e) {
-  comLock_(() => { e.status = 'processando'; e.erro = ''; e.atualizado_em = agora_(); upsert_('Envios', e); });
+function fmtT_(s) { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), mm = Math.floor(s % 3600 / 60), ss = s % 60; return (h ? h + ':' + String(mm).padStart(2, '0') : mm) + ':' + String(ss).padStart(2, '0'); }
+function salvaEnvio_(e) { e.atualizado_em = agora_(); comLock_(() => upsert_('Envios', e)); }
+
+/**
+ * Vídeos de até 40 min: uma análise. Mais longos: trechos de 30 min, um por chamada, retomando de onde parou.
+ * O estado fica em e.resultado: {feitas, total, video, observacoes, modelo}. Os pontos ficam na aba Resultados.
+ */
+function processar_(e, prazo) {
+  let st = null;
+  try { st = e.resultado ? JSON.parse(e.resultado) : null; } catch (x) { }
+  const continuar = st && st.total && st.feitas < st.total;
+  e.status = 'processando'; e.erro = '';
+  salvaEnvio_(e);
   try {
-    const r = identificar_(e);
-    e.titulo_video = r.video.titulo || e.titulo_video;
-    e.resultado = JSON.stringify(r);
-    e.status = 'revisar';
-    e.erro = '';
+    const meta = ytInfo_(e.video_id);
+    if (!continuar) {
+      const dur = meta.duracao || 0;
+      const total = dur > LIMITE_UNICO && prop_('GEMINI_SIMPLES') !== 'sim' ? Math.ceil(dur / JANELA) : 1;
+      st = { feitas: 0, total, video: { id: e.video_id, url: 'https://www.youtube.com/watch?v=' + e.video_id, titulo: meta.titulo, canal: meta.canal, duracao: dur, tem_descricao: !!meta.descricao, comentarios_lidos: meta.comentarios.length }, observacoes: '', modelo: '' };
+      e.titulo_video = meta.titulo || e.titulo_video;
+      e.duracao = dur ? fmtT_(dur) : '';
+      salvaResultados_(e.id, []);
+    }
+    while (st.feitas < st.total) {
+      if (st.feitas > 0 && Date.now() > prazo) break;
+      const ini = st.total > 1 ? st.feitas * JANELA : null;
+      const fim = st.total > 1 ? Math.min((st.feitas + 1) * JANELA, st.video.duracao) : null;
+      e.progresso = st.total > 1 ? 'Analisando parte ' + (st.feitas + 1) + ' de ' + st.total : 'Analisando';
+      salvaEnvio_(e);
+      const g = gemini_(st.video.url, meta, e.obs, ini, fim);
+      const achados = (g.pontos || []).slice(0, 40).map(limpaAchado_).filter(p => ini === null || (p.inicio >= ini - 30 && p.inicio < fim + 30));
+      if (achados.length) anexar_('Resultados', achados.map((p, i) => ({ id: uid_(), envio_id: e.id, ordem: st.feitas * 1000 + i, json: JSON.stringify(p) })));
+      if (g.observacoes) st.observacoes = (st.observacoes ? st.observacoes + ' ' : '') + (st.total > 1 ? '[parte ' + (st.feitas + 1) + '] ' : '') + limpa_(g.observacoes, 300);
+      st.modelo = g._modelo;
+      st.feitas++;
+      e.resultado = JSON.stringify(st);
+      salvaEnvio_(e);
+    }
+    if (st.feitas < st.total) {
+      e.status = 'novo';
+      e.progresso = 'Parte ' + st.feitas + ' de ' + st.total + ' pronta; continua na fila';
+    } else {
+      finaliza_(e.id);
+      e.status = 'revisar';
+      e.progresso = '';
+    }
   } catch (err) {
-    e.status = 'erro';
-    e.erro = String(err && err.message || err).slice(0, 500);
+    const msg = String(err && err.message || err);
+    if (/limite gratuito/i.test(msg)) { e.status = 'novo'; e.progresso = 'Aguardando o limite gratuito do Gemini liberar'; }
+    else { e.status = 'erro'; e.progresso = ''; }
+    e.erro = msg.slice(0, 500);
+    if (st) e.resultado = JSON.stringify(st);
   }
-  e.atualizado_em = agora_();
-  comLock_(() => upsert_('Envios', e));
+  salvaEnvio_(e);
   if (e.status === 'revisar' && prop_('AUTO_APROVAR') === 'sim') {
-    const r = JSON.parse(e.resultado);
-    aprovarEnvio(prop_('EDIT_PIN'), e.id, r.pontos.filter(p => !(p.banco && p.banco[0] && p.banco[0].score > 0.6)), null);
+    const pts = lerResultados_(e.id).filter(p => !(p.banco && p.banco[0] && p.banco[0].score > 0.6));
+    aprova_({ email: '', nome: 'Aprovação automática', papel: 'editor' }, e.id, pts, null);
   }
 }
-/** Gatilho a cada 10 min: processa envios pendentes. */
+function limpaAchado_(p) {
+  return {
+    nome: limpa_(p.nome, 200) || 'Ponto sem nome',
+    entidade: limpa_(p.entidade, 120),
+    linha: normLinha_(p.linha || p.entidade),
+    tipo: limpa_(p.tipo, 40),
+    inicio: Math.max(0, Math.round(Number(p.inicio_seg) || 0)),
+    letra: String(p.letra || '').replace(/\r/g, '').trim().slice(0, 20000),
+    fonte_letra: limpa_(p.fonte_letra, 40) || 'áudio',
+    confianca: Math.max(0, Math.min(1, Number(p.confianca) || 0)),
+    observacao: limpa_(p.observacao, 300)
+  };
+}
+/** Junta os trechos: remove pontos repetidos (mesmo ponto cantado de novo), compara com o banco e com o pontosdeumbanda. */
+function finaliza_(envioId) {
+  const todos = lerResultados_(envioId).sort((a, b) => a.inicio - b.inicio);
+  const unicos = [];
+  todos.forEach(p => {
+    const igual = unicos.find(u => norm_(u.nome) === norm_(p.nome) || (u.letra && p.letra && similaridade_(u.letra, p.letra) > 0.6));
+    if (igual) {
+      if ((p.letra || '').length > (igual.letra || '').length && p.confianca >= igual.confianca) { igual.letra = p.letra; igual.fonte_letra = p.fonte_letra; }
+      igual.observacao = limpa_((igual.observacao ? igual.observacao + ' ' : '') + 'Repete em ' + fmtT_(p.inicio) + '.', 300);
+    } else unicos.push(p);
+  });
+  const banco = ler_('Pontos');
+  unicos.forEach(p => {
+    p.banco = parecidos_(banco, p);
+    try { p.pdu = pduMatch_(p); } catch (x) { p.pdu = []; }
+  });
+  salvaResultados_(envioId, unicos);
+}
+/** Gatilho a cada 5 min: processa envios pendentes e continua vídeos longos. */
 function processarFila() {
-  const t0 = Date.now();
-  const fila = ler_('Envios').filter(e => e.status === 'novo' || (e.status === 'processando' && minutosDesde_(e.atualizado_em) > 15));
+  const prazo = Date.now() + 4 * 60e3;
+  const fila = ler_('Envios').filter(e => e.status === 'novo' || (e.status === 'processando' && minutosDesde_(e.atualizado_em) > 8));
   for (const e of fila) {
-    if (Date.now() - t0 > 4 * 60e3) break;
-    processar_(e);
+    if (Date.now() > prazo - 60e3) break;
+    if (/limite gratuito/i.test(e.progresso || '') && minutosDesde_(e.atualizado_em) < 30) continue;
+    processar_(e, prazo);
   }
 }
-function descartarEnvio(pin, id) {
-  exigePin_(pin);
+function descartarEnvio(cred, id) {
+  const m = exigeEd_(cred);
   return comLock_(() => {
     const e = ler_('Envios').find(x => x.id === id);
-    if (e) { e.status = 'descartado'; e.atualizado_em = agora_(); upsert_('Envios', e); }
-    return getData_();
+    if (e) { e.status = 'descartado'; e.atualizado_em = agora_(); upsert_('Envios', e); log_(m, 'descartou envio', e.titulo_video || e.url); }
+    return dados_(m);
   });
 }
 /**
@@ -374,91 +664,75 @@ function descartarEnvio(pin, id) {
  * itens: [{nome, entidade, linha, inicio, letra, fonte_letra, link_fonte, mesclar_id?}]
  * gira: {gira_id, secao} opcional — já coloca os pontos no fluxo da gira.
  */
-function aprovarEnvio(pin, envioId, itens, gira) {
-  exigePin_(pin);
-  return comLock_(() => {
-    const e = ler_('Envios').find(x => x.id === envioId);
-    if (!e) throw new Error('Envio não encontrado.');
-    const pontos = ler_('Pontos');
-    const criados = [];
-    (itens || []).slice(0, 40).forEach(it => {
-      const yt = 'https://www.youtube.com/watch?v=' + e.video_id;
-      const alvo = it.mesclar_id ? pontos.find(p => p.id === it.mesclar_id) : null;
-      if (alvo) {
-        if (!alvo.youtube) { alvo.youtube = yt; alvo.inicio = String(Math.round(Number(it.inicio) || 0)); }
-        if (!alvo.letra && it.letra) { alvo.letra = String(it.letra).slice(0, 20000); alvo.fonte_letra = limpa_(it.fonte_letra, 60); }
-        if (!alvo.entidade && it.entidade) alvo.entidade = limpa_(it.entidade, 120);
-        if (!alvo.link_fonte && /^https:\/\//.test(it.link_fonte || '')) alvo.link_fonte = it.link_fonte;
-        alvo.atualizado_em = agora_();
-        upsert_('Pontos', alvo);
-        criados.push(alvo.id);
-      } else {
-        const p = limparPonto_(Object.assign({}, it, { youtube: yt, enviado_por: e.enviado_por, envio_id: e.id }), null);
-        upsert_('Pontos', p);
-        criados.push(p.id);
-      }
-    });
-    if (gira && gira.gira_id && criados.length) {
-      const rep = ler_('Repertorio');
-      const secao = SECOES.indexOf(gira.secao) >= 0 ? gira.secao : 'en';
-      let ordem = rep.filter(r => r.gira_id === gira.gira_id && r.secao === secao).length;
-      criados.forEach(pid => rep.push({ id: uid_(), gira_id: gira.gira_id, secao, ordem: ++ordem, ponto_id: pid, rotulo: '', entidade: '' }));
-      reescrever_('Repertorio', rep);
+function aprovarEnvio(cred, envioId, itens, gira) {
+  const m = exigeEd_(cred);
+  return comLock_(() => aprova_(m, envioId, itens, gira));
+}
+function aprova_(m, envioId, itens, gira) {
+  const e = ler_('Envios').find(x => x.id === envioId);
+  if (!e) throw new Error('Envio não encontrado.');
+  const pontos = ler_('Pontos');
+  const criados = [];
+  (itens || []).slice(0, 60).forEach(it => {
+    const yt = 'https://www.youtube.com/watch?v=' + e.video_id;
+    const alvo = it.mesclar_id ? pontos.find(p => p.id === it.mesclar_id) : null;
+    if (alvo) {
+      if (!alvo.youtube) { alvo.youtube = yt; alvo.inicio = String(Math.round(Number(it.inicio) || 0)); }
+      if (!alvo.letra && it.letra) { alvo.letra = String(it.letra).slice(0, 20000); alvo.fonte_letra = limpa_(it.fonte_letra, 60); }
+      if (!alvo.entidade && it.entidade) alvo.entidade = limpa_(it.entidade, 120);
+      if (!alvo.link_fonte && /^https:\/\//.test(it.link_fonte || '')) alvo.link_fonte = it.link_fonte;
+      alvo.atualizado_em = agora_();
+      alvo.atualizado_por = autor_(m);
+      upsert_('Pontos', alvo);
+      criados.push(alvo.id);
+    } else {
+      const p = limparPonto_(Object.assign({}, it, { youtube: yt, enviado_por: e.enviado_por, envio_id: e.id }), null, autor_(m));
+      p.criado_por = e.email || e.enviado_por;
+      upsert_('Pontos', p);
+      criados.push(p.id);
     }
-    e.status = 'concluido';
-    e.atualizado_em = agora_();
-    upsert_('Envios', e);
-    return Object.assign(getData_(), { aprovados: criados.length });
   });
+  if (gira && gira.gira_id && criados.length) {
+    const rep = ler_('Repertorio');
+    const secao = SECOES.indexOf(gira.secao) >= 0 ? gira.secao : 'en';
+    let ordem = rep.filter(r => r.gira_id === gira.gira_id && r.secao === secao).length;
+    criados.forEach(pid => rep.push({ id: uid_(), gira_id: gira.gira_id, secao, ordem: ++ordem, ponto_id: pid, rotulo: '', entidade: '' }));
+    reescrever_('Repertorio', rep);
+  }
+  e.status = 'concluido';
+  e.atualizado_em = agora_();
+  upsert_('Envios', e);
+  log_(m, 'aprovou pontos', criados.length + ' de "' + (e.titulo_video || e.url) + '" (enviado por ' + e.enviado_por + ')');
+  return Object.assign(dados_(m), { aprovados: criados.length });
 }
 
 /* ---------------- Identificador ---------------- */
-
-function identificar_(e) {
-  const url = 'https://www.youtube.com/watch?v=' + e.video_id;
-  const meta = ytInfo_(e.video_id);
-  const g = gemini_(url, meta, e.obs);
-  const banco = ler_('Pontos');
-  const pontos = (g.pontos || []).slice(0, 30).map(p => {
-    const letra = String(p.letra || '').replace(/\r/g, '').trim().slice(0, 20000);
-    const item = {
-      nome: limpa_(p.nome, 200) || 'Ponto sem nome',
-      entidade: limpa_(p.entidade, 120),
-      linha: normLinha_(p.linha || p.entidade),
-      tipo: limpa_(p.tipo, 40),
-      inicio: Math.max(0, Math.round(Number(p.inicio_seg) || 0)),
-      letra,
-      fonte_letra: limpa_(p.fonte_letra, 40) || 'áudio',
-      confianca: Math.max(0, Math.min(1, Number(p.confianca) || 0)),
-      observacao: limpa_(p.observacao, 300)
-    };
-    item.banco = parecidos_(banco, item);
-    try { item.pdu = pduMatch_(item); } catch (x) { item.pdu = []; }
-    return item;
-  });
-  return {
-    video: { id: e.video_id, url, titulo: meta.titulo, canal: meta.canal, tem_descricao: !!meta.descricao, comentarios_lidos: meta.comentarios.length },
-    pontos, observacoes: limpa_(g.observacoes, 800), modelo: g._modelo, em: agora_()
-  };
-}
 
 function busca_(url, opt) {
   const r = UrlFetchApp.fetch(url, Object.assign({ muteHttpExceptions: true, followRedirects: true }, opt || {}));
   return { code: r.getResponseCode(), text: r.getContentText() };
 }
+function duracaoIso_(s) {
+  const m = String(s || '').match(/P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
+  return m ? (Number(m[1] || 0) * 86400 + Number(m[2] || 0) * 3600 + Number(m[3] || 0) * 60 + Number(m[4] || 0)) : 0;
+}
 
-/** Título, canal, descrição e comentários (com YOUTUBE_API_KEY); sem a chave, só título e canal. */
+/** Título, canal, duração, descrição e comentários (com YOUTUBE_API_KEY); sem a chave, só título e canal. */
 function ytInfo_(vid) {
-  const out = { titulo: '', canal: '', descricao: '', comentarios: [] };
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('yt:' + vid);
+  if (hit) return JSON.parse(hit);
+  const out = { titulo: '', canal: '', descricao: '', comentarios: [], duracao: 0 };
   const key = prop_('YOUTUBE_API_KEY');
   if (key) {
-    const v = busca_('https://www.googleapis.com/youtube/v3/videos?part=snippet&id=' + vid + '&key=' + encodeURIComponent(key));
+    const v = busca_('https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails&id=' + vid + '&key=' + encodeURIComponent(key));
     if (v.code === 200) {
       const it = (JSON.parse(v.text).items || [])[0];
       if (!it) throw new Error('Vídeo não encontrado ou privado.');
       out.titulo = it.snippet.title || '';
       out.canal = it.snippet.channelTitle || '';
       out.descricao = it.snippet.description || '';
+      out.duracao = duracaoIso_(it.contentDetails && it.contentDetails.duration);
     }
     const c = busca_('https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&maxResults=60&order=relevance&textFormat=plainText&videoId=' + vid + '&key=' + encodeURIComponent(key));
     if (c.code === 200) {
@@ -477,14 +751,24 @@ function ytInfo_(vid) {
     if (o.code === 200) { const j = JSON.parse(o.text); out.titulo = j.title || ''; out.canal = j.author_name || ''; }
     else if (o.code === 404 || o.code === 401 || o.code === 403) throw new Error('Vídeo indisponível, privado ou não listado (o Gemini só lê vídeos públicos).');
   }
+  try { cache.put('yt:' + vid, JSON.stringify(out).slice(0, 95000), 3600); } catch (x) { }
   return out;
 }
 
-function promptGemini_(meta, obs) {
+function promptGemini_(meta, obs, ini, fim) {
   const coment = meta.comentarios.map((c, i) => '[' + (i + 1) + '] (' + c.curtidas + ' curtidas) ' + c.texto).join('\n---\n').slice(0, 9000);
+  const trecho = ini === null || ini === undefined ? '' : [
+    '',
+    'IMPORTANTE: este vídeo é longo e está sendo analisado em partes. Analise SOMENTE o trecho entre ' + fmtT_(ini) + ' e ' + fmtT_(fim) + '.',
+    'Liste apenas os pontos que COMEÇAM dentro desse trecho (um ponto que começou antes pertence à parte anterior).',
+    'inicio_seg é contado a partir do começo do vídeo inteiro.'
+  ].join('\n');
   return [
     'Você é um ogã experiente de umbanda ajudando um terreiro a catalogar pontos cantados.',
-    'Ouça o vídeo do YouTube anexado e identifique CADA ponto cantado, na ordem em que aparece.',
+    'Ouça o vídeo do YouTube anexado e identifique CADA ponto cantado, na ordem em que aparece. Vídeos de gira, live ou coletânea costumam ter muitos pontos seguidos: separe cada um.',
+    'Se o mesmo ponto for cantado de novo mais adiante, liste só a primeira vez e diga em observacao "repete em mm:ss".',
+    'Se a descrição tiver marcações de tempo (capítulos, ex.: "12:30 Ponto de Ogum"), use-as para localizar e nomear os pontos.',
+    trecho,
     '',
     'Para cada ponto, devolva:',
     '- nome: como o ponto é conhecido (normalmente o primeiro verso ou o refrão), curto.',
@@ -497,43 +781,57 @@ function promptGemini_(meta, obs) {
     '- confianca: de 0 a 1, o quanto você tem certeza da letra e da entidade.',
     '- observacao: algo útil para quem vai revisar (ex.: "refrão pouco audível").',
     '',
-    'Se o vídeo não tiver pontos de umbanda, devolva a lista vazia e explique em observacoes.',
+    'Se o trecho não tiver pontos de umbanda, devolva a lista vazia e explique em observacoes.',
     'Responda SOMENTE com JSON no formato: {"pontos":[{...}],"observacoes":"..."}',
     '',
     'Contexto do vídeo:',
     'Título: ' + meta.titulo,
     'Canal: ' + meta.canal,
+    meta.duracao ? 'Duração: ' + fmtT_(meta.duracao) : '',
     obs ? 'Observação de quem enviou: ' + obs : '',
     'Descrição:\n' + (meta.descricao || '(sem descrição disponível)').slice(0, 6000),
     'Comentários selecionados:\n' + (coment || '(sem comentários disponíveis)')
   ].join('\n');
 }
 
-function gemini_(videoUrl, meta, obs) {
-  const key = prop_('GEMINI_API_KEY');
-  if (!key) throw new Error('Falta configurar GEMINI_API_KEY nas propriedades do script.');
-  const busca = prop_('USE_GOOGLE_SEARCH') === 'sim';
-  const body = {
-    contents: [{ role: 'user', parts: [{ file_data: { file_uri: videoUrl } }, { text: promptGemini_(meta, obs) }] }],
-    generationConfig: { temperature: 0.2 }
-  };
-  if (busca) {
+function corpoGemini_(videoUrl, prompt, ini, fim, simples) {
+  const video = { file_data: { file_uri: videoUrl } };
+  const body = { contents: [{ role: 'user', parts: [video, { text: prompt }] }], generationConfig: { temperature: 0.2 } };
+  if (!simples) {
+    // O que importa é o áudio: poucos quadros e baixa resolução economizam a cota gratuita.
+    video.video_metadata = { fps: 0.5 };
+    if (ini !== null && ini !== undefined) { video.video_metadata.start_offset = Math.floor(ini) + 's'; video.video_metadata.end_offset = Math.ceil(fim) + 's'; }
+    body.generationConfig.media_resolution = 'MEDIA_RESOLUTION_LOW';
+  }
+  if (prop_('USE_GOOGLE_SEARCH') === 'sim') {
     body.tools = [{ google_search: {} }];
     body.contents[0].parts[1].text += '\n\nUse a busca do Google para conferir as letras em sites de pontos (ex.: pontosdeumbanda.com.br, letras.mus.br) e corrija a transcrição quando encontrar a letra certa.';
-  } else {
-    body.generationConfig.responseMimeType = 'application/json';
-  }
+  } else body.generationConfig.responseMimeType = 'application/json';
+  return body;
+}
+
+function gemini_(videoUrl, meta, obs, ini, fim) {
+  const key = prop_('GEMINI_API_KEY');
+  if (!key) throw new Error('Falta configurar GEMINI_API_KEY nas propriedades do script.');
+  let simples = prop_('GEMINI_SIMPLES') === 'sim';
+  const prompt = promptGemini_(meta, obs, ini, fim);
   let modelo = prop_('GEMINI_MODEL') || prop_('GEMINI_MODEL_AUTO') || 'gemini-3.5-flash';
-  let r = chamaGemini_(modelo, body, key);
+  let r = chamaGemini_(modelo, corpoGemini_(videoUrl, prompt, ini, fim, simples), key);
   if (r.code === 404) {
     const alt = escolheModelo_(key);
     if (alt && alt !== modelo) {
       modelo = alt;
       PropertiesService.getScriptProperties().setProperty('GEMINI_MODEL_AUTO', alt);
-      r = chamaGemini_(modelo, body, key);
+      r = chamaGemini_(modelo, corpoGemini_(videoUrl, prompt, ini, fim, simples), key);
     }
   }
-  if (r.code === 429) throw new Error('Limite gratuito do Gemini atingido. Tente de novo mais tarde.');
+  if (r.code === 400 && !simples && /video_metadata|videoMetadata|fps|offset|media_resolution|mediaResolution/i.test(r.text)) {
+    // Modelo sem suporte a recorte/fps: passa a mandar o vídeo inteiro, sem ajustes.
+    PropertiesService.getScriptProperties().setProperty('GEMINI_SIMPLES', 'sim');
+    simples = true;
+    r = chamaGemini_(modelo, corpoGemini_(videoUrl, prompt, null, null, true), key);
+  }
+  if (r.code === 429) throw new Error('Limite gratuito do Gemini atingido. A fila tenta de novo sozinha mais tarde.');
   if (r.code !== 200) {
     let msg = r.text.slice(0, 300);
     try { msg = JSON.parse(r.text).error.message; } catch (x) { }

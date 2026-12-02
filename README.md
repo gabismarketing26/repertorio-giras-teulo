@@ -60,6 +60,39 @@ Sem essa chave, o identificador funciona do mesmo jeito, mas não lê a descriç
 
 ---
 
+## Login com Google (quem enviou, quem alterou)
+
+O login usa um segundo projeto pequeno, o **TEULO Login** (pasta `login/`). Ele roda como a pessoa que acessa e pede permissão **só para ver o e-mail**. O app principal continua rodando na sua conta, e ninguém precisa dar acesso às próprias planilhas.
+
+**Como funciona para o filho da casa:**
+1. Ele toca em **Entrar com Google**.
+2. Escolhe a conta e autoriza ver o e-mail (só na primeira vez).
+3. Toca em **Voltar ao Repertório**. A sessão dura 60 dias no aparelho.
+
+**Papéis** (aba *Membros* da planilha, ou em *Revisar → Membros* no app, para administradores):
+- **Membro:** vê tudo e envia links. É o padrão para quem entra.
+- **Editor:** também monta giras, edita pontos e aprova envios.
+- **Administrador:** também muda o papel dos outros. Os e-mails em `ADMIN_EMAILS` são administradores fixos.
+
+Toda alteração fica registrada na aba **Historico** e em *Revisar → Histórico de alterações*: quem, quando e o quê. Os pontos guardam `criado_por` e `atualizado_por`, e os envios guardam o e-mail de quem enviou.
+
+**Configuração (uma vez):**
+1. No projeto principal, rode a função **gerarSegredoLogin** e copie o segredo que aparece no registro de execução.
+2. Crie o projeto **TEULO Login** em script.google.com com `Login.gs` e `appsscript.json` da pasta `login/`. Nas propriedades dele, coloque `APP_URL` (o link do app, terminando em /exec) e `LOGIN_SECRET` (o segredo copiado).
+3. Publique o TEULO Login como **App da Web**, com *Executar como: usuário que acessa* e *Quem pode acessar: qualquer pessoa com Conta do Google*.
+4. No projeto principal, coloque `LOGIN_URL` (o link do TEULO Login) e `ADMIN_EMAILS` (o seu e-mail) e publique uma nova versão.
+
+Enquanto `LOGIN_URL` e `LOGIN_SECRET` não existirem, o app continua usando a senha `EDIT_PIN`.
+
+## Vídeos com vários pontos, lives e playlists
+
+- **Vários pontos num vídeo:** cada ponto vira um item separado, com o segundo em que começa. Se o mesmo ponto é cantado de novo, entra uma vez só, com a observação "repete em mm:ss".
+- **Lives e vídeos longos** (mais de 40 min): são analisados em **trechos de 30 minutos**. Cada trecho roda numa execução, e a fila continua sozinha a cada 5 minutos, mostrando "parte 2 de 6". Para economizar a cota grátis, o vídeo é mandado com poucos quadros por segundo e em baixa resolução, já que o que importa é o áudio.
+- **Playlists:** cole o link da playlist e cada vídeo público dela, até 100, vira um envio separado. Isso exige a `YOUTUBE_API_KEY`. Mixes automáticos do YouTube (links `list=RD…`) são ignorados.
+- **Limite grátis do Gemini:** se o limite estourar no meio, o envio volta para a fila e continua de onde parou, sem perder as partes prontas.
+
+---
+
 ## Como a casa usa
 
 - **Giras:** calendário no topo e pontos em ordem (abertura → chamada → entidades → mãe de santo por último → encerramento). Toque num ponto para ver a letra, ou no ▶ para ouvir o vídeo dentro do app, já no segundo em que o ponto começa. O **Modo gira** passa de ponto em ponto.

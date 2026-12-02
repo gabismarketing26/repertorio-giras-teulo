@@ -160,6 +160,11 @@ dialog::backdrop{background:rgba(10,8,14,.55)}
  <div class="db" id="eB"></div>
  <div class="df" id="eF"></div></dialog>
 
+<dialog id="dConta"><div class="dh"><small>Sua conta</small><button class="x" type="button" data-close aria-label="Fechar">×</button></div>
+ <form class="db" id="fConta"><p class="muted" id="cInfo"></p>
+  <label class="f">Nome que aparece para a casa<input id="cNome" required maxlength="60" autocomplete="name"></label>
+  <div class="acts"><button class="btn del" type="button" id="cSair">Sair</button><span style="flex:1"></span><button class="btn pri">Salvar nome</button></div></form></dialog>
+
 <dialog id="dPin"><div class="dh"><small>Modo editor</small><button class="x" type="button" data-close aria-label="Fechar">×</button></div>
  <form class="db" id="fPin"><p class="muted">Digite a senha de edição da casa para montar giras, editar pontos e aprovar envios.</p>
   <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" required>
@@ -179,7 +184,7 @@ const SECS=[['ab','Abertura'],['ch','Chamada e saudação'],['en','Entidades'],[
 const SECN=Object.fromEntries(SECS), SECI=Object.fromEntries(SECS.map(([k],i)=>[k,i]));
 const STN={novo:'Na fila',processando:'Analisando',revisar:'Para revisar',concluido:'No banco',erro:'Erro',descartado:'Descartado'};
 const COR={'Exu':'#9b1c1c','Pombagira':'#c2185b','Malandros':'#d12f2f','Caboclos':'#2f8a3a','Boiadeiros':'#8b5e34','Pretos Velhos':'#7a5a3a','Erês':'#e0559a','Baianos':'#c9a227','Marinheiros':'#2a7fd6','Ciganos':'#b0307a','Oxalá':'#8f8f99','Iemanjá':'#2a7fd6','Oxum':'#c9a000','Iansã':'#d18a00','Nanã':'#6b4fa0','Xangô':'#a0522d','Ogum':'#2453c4','Oxóssi':'#2f8a3a','Obaluaê':'#6d5a3a','Oxumarê':'#1f9a8a','Ossain':'#3c7a2a','Defumação':'#6f6a78','Abertura e encerramento':'#8f8f99'};
-let D=null,PM={},tab='giras',cur=null,edit=false,PIN=ls.get('pin'),q='',fl='',fs=+ls.get('fs')||20,ext=null,lyL=[],lyI=0,pick=null,envAtual=null;
+let D=null,PM={},tab='giras',cur=null,edit=false,PIN=ls.get('pin'),SESS=ls.get('sess'),q='',fl='',fs=+ls.get('fs')||20,ext=null,lyL=[],lyI=0,pick=null,envAtual=null;
 
 const nrm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
 const vidOf=u=>{const m=String(u||'').match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})/);return m?m[1]:''};
@@ -190,14 +195,18 @@ const cor=(l,e)=>COR[l]||COR[linhaDe(e)]||'#8a8594';
 const D0=s=>new Date(s+'T12:00:00');
 const fd=(s,o)=>D0(s).toLocaleDateString('pt-BR',o).replace('.','');
 const hoje=(()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`})();
-const isEd=()=>D&&(!D.cfg.pin||!!PIN);
+const isEd=()=>!!D&&(D.cfg.login?!!(D.me&&(D.me.papel==='editor'||D.me.papel==='admin')):(!D.cfg.pin||!!PIN));
+const isAdm=()=>!!(D&&D.me&&D.me.papel==='admin');
+const C=()=>D?(D.cfg.login?SESS:PIN):(SESS||PIN);
+const PAPN={membro:'Membro',editor:'Editor',admin:'Administrador'};
+function irLogin(){if(!D||!D.cfg.loginUrl)return;const a=document.createElement('a');a.href=D.cfg.loginUrl;a.target='_top';a.rel='noopener';document.body.appendChild(a);a.click();a.remove()}
 const ytLink=(p)=>p.youtube?p.youtube+(+p.inicio?'&t='+(+p.inicio)+'s':''):'';
 const letrasLink=(txt)=>{const l=(String(txt||'').split('\n').find(l=>l.trim()&&!/\[\?\]/.test(l))||'').replace(/\(\s*\d+\s*x\s*\)/gi,'').trim().split(/\s+/).slice(0,7).join(' ');return 'https:\/\/www.google.com/search?q='+encodeURIComponent('site:letras.mus.br "'+l+'"')};
 const pduLink=(txt)=>'https:\/\/www.google.com/search?q='+encodeURIComponent('site:pontosdeumbanda.com.br '+String(txt||'').slice(0,80));
 
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',4200)}
 function st(m){$('#st').textContent=m||''}
-async function act(fn,...a){st('Salvando…');try{const r=await run(fn,...a);if(r&&r.pontos)setData(r);st('');return r}catch(e){st('');const m=e&&e.message||String(e);if(/senha/i.test(m)){PIN='';ls.set('pin','');render()}toast(m);throw e}}
+async function act(fn,...a){st('Salvando…');try{const r=await run(fn,...a);if(r&&r.pontos)setData(r);st('');return r}catch(e){st('');const m=e&&e.message||String(e);if(/senha/i.test(m)){PIN='';ls.set('pin','');render()}if(/Faça login|expirado/i.test(m)){SESS='';ls.set('sess','');if(D)D.me=null;render()}toast(m);throw e}}
 function setData(d){D=d;PM={};D.pontos.forEach(p=>PM[p.id]=p);if(!D.giras.some(g=>g.id===cur))cur=(sorted().find(g=>g.data>=hoje)||sorted().at(-1)||{}).id||null;render()}
 const sorted=()=>[...D.giras].sort((a,b)=>a.data.localeCompare(b.data));
 const G=()=>D.giras.find(g=>g.id===cur);
@@ -209,7 +218,7 @@ function render(){
   document.body.classList.toggle('editing',edit&&tab==='giras');
   for(const b of document.querySelectorAll('.tabs button'))b.setAttribute('aria-current',b.dataset.tab===tab);
   const nr=D.envios.filter(e=>e.status==='revisar').length;$('#bdg').hidden=!nr;$('#bdg').textContent=nr;
-  $('#bEd').classList.toggle('on',isEd());$('#bEd').textContent=isEd()?'Editor ✓':'Editor';
+  $('#bEd').classList.toggle('on',isEd());$('#bEd').textContent=D.cfg.login?(D.me?(D.me.nome||'Conta')+' ▾':'Entrar com Google'):(isEd()?'Editor ✓':'Editor');
   ({giras:vGiras,banco:vBanco,enviar:vEnviar,revisar:vRevisar})[tab]();
 }
 
@@ -238,7 +247,7 @@ function vGiras(){
   $('#v').innerHTML=h;
   $('#v .chip[aria-current=true]')?.scrollIntoView({inline:'center',block:'nearest'});
 }
-function moveRep(i,d){const L=plain(cur),j=i+d;if(!L[j]||L[j].secao!==L[i].secao)return;[L[i],L[j]]=[L[j],L[i]];act('saveRepertorio',PIN,cur,L)}
+function moveRep(i,d){const L=plain(cur),j=i+d;if(!L[j]||L[j].secao!==L[i].secao)return;[L[i],L[j]]=[L[j],L[i]];act('saveRepertorio',C(),cur,L)}
 
 /* ---------- Letra / player ---------- */
 function openLy(list,i,play){lyL=list;showLy(i,play);if(!$('#dLy').open)$('#dLy').showModal()}
@@ -265,7 +274,7 @@ $('#dLy').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!
   if(b.dataset.a==='tocar'){b.parentNode.remove();$('#plA').innerHTML=player(it.p,true)}
   if(b.dataset.a==='editP'){$('#dLy').close();openForm(it.p)}
   if(b.dataset.a==='escolher'){$('#dLy').close();{const k=flow(cur).findIndex(x=>x.id===it.r.id);if(k>=0)openPick('troca',k)}}
-  if(b.dataset.a==='addGira'){const gid=$('#agG').value,L=plain(gid);L.push({secao:$('#agS').value,ponto_id:it.p.id,rotulo:'',entidade:''});act('saveRepertorio',PIN,gid,L).then(()=>toast('Adicionado à gira.'))}
+  if(b.dataset.a==='addGira'){const gid=$('#agG').value,L=plain(gid);L.push({secao:$('#agS').value,ponto_id:it.p.id,rotulo:'',entidade:''});act('saveRepertorio',C(),gid,L).then(()=>toast('Adicionado à gira.'))}
 });
 $('#dLy').addEventListener('close',()=>{$('#lyB').innerHTML=''});
 $('#lyP').onclick=()=>showLy(lyI-1);$('#lyX').onclick=()=>showLy(lyI+1);
@@ -288,32 +297,45 @@ function renderExt(){const el=$('#ext');if(!el||!ext)return;
 
 /* ---------- Enviar ---------- */
 function vEnviar(){
-  const L=D.envios.slice(0,30);
-  $('#v').innerHTML=`<h2>Enviar links do YouTube</h2><p class="sub">Cole links de vídeos com pontos. A ferramenta ouve o vídeo, separa cada ponto, escreve a letra e identifica a entidade. Depois alguém da curimba revisa e o ponto entra no banco.</p>
+  const L=D.envios.slice(0,40);
+  const precisaLogin=D.cfg.login&&!D.me;
+  $('#v').innerHTML=`<h2>Enviar links do YouTube</h2><p class="sub">Cole links de vídeos, lives ou playlists. A ferramenta ouve cada vídeo, separa os pontos (mesmo vários num vídeo só), escreve a letra e identifica a entidade. Depois alguém da curimba revisa e o ponto entra no banco.</p>
   ${D.cfg.gemini?'':'<p class="warn">O identificador ainda não foi configurado (falta a chave do Gemini). Os links ficam guardados na fila mesmo assim.</p>'}
-  <form class="card" id="fE"><label class="f">Links (um por linha)<x-ta id="eL" rows="4" placeholder="https:\/\/youtu.be/…" required></x-ta></label>
-  <div class="grid2"><label class="f">Seu nome<input id="eN" value="${esc(ls.get('nome'))}" autocomplete="name" required></label><label class="f">Observação (opcional)<input id="eO" placeholder="Ex.: ponto do Sr. Tranca Ruas da casa"></label></div>
-  <div class="acts"><button class="btn pri" id="eS">Enviar</button></div><p id="eSt" class="muted" aria-live="polite"></p></form>
+  ${precisaLogin?`<div class="card"><b>Entre com sua conta Google para enviar</b><p class="muted">Assim a casa sabe quem enviou cada ponto.</p><div class="acts"><button class="btn pri" type="button" data-a="login">Entrar com Google</button></div></div>`:
+  `<form class="card" id="fE"><label class="f">Links (um por linha)<x-ta id="eL" rows="4" placeholder="Vídeo, live ou playlist do YouTube" required></x-ta></label>
+  <div class="grid2">${D.cfg.login?`<p class="muted" style="align-self:end;margin:8px 0">Enviando como <b>${esc(D.me.nome)}</b></p>`:`<label class="f">Seu nome<input id="eN" value="${esc(ls.get('nome'))}" autocomplete="name" required></label>`}<label class="f">Observação (opcional)<input id="eO" placeholder="Ex.: ponto do Sr. Tranca Ruas da casa"></label></div>
+  ${D.cfg.youtube?'':'<p class="muted">Playlists precisam da chave do YouTube configurada; vídeos avulsos funcionam sem ela.</p>'}
+  <div class="acts"><button class="btn pri" id="eS">Enviar</button></div><p id="eSt" class="muted" aria-live="polite"></p></form>`}
   <h3 style="margin:22px 0 4px">Envios recentes</h3>
-  <ul>${L.length?L.map(e=>`<li class="item"><div><b>${esc(e.titulo_video||e.url)}</b><span class="muted">${esc(e.enviado_por)} · ${esc(fd(e.criado_em.slice(0,10),{day:'2-digit',month:'short'}))}${e.n?' · '+e.n+' ponto'+(e.n>1?'s':''):''}</span>${e.status==='erro'?`<div class="warn">${esc(e.erro)}</div>`:''}</div><span class="links" style="margin:0;justify-content:flex-end"><span class="tag ${esc(e.status)}">${esc(STN[e.status]||e.status)}</span>${e.status==='erro'||e.status==='novo'?`<button class="btn sm" type="button" data-a="proc" data-id="${esc(e.id)}">${e.status==='erro'?'Tentar de novo':'Analisar agora'}</button>`:''}</span></li>`).join(''):'<li class="empty">Nenhum envio ainda.</li>'}</ul>`;
+  <ul>${L.length?L.map(e=>`<li class="item"><div><b>${esc(e.titulo_video||e.url)}</b><span class="muted">${esc(e.enviado_por)} · ${esc(fd(e.criado_em.slice(0,10),{day:'2-digit',month:'short'}))}${e.n?' · '+e.n+' ponto'+(e.n>1?'s':''):''}</span>${(e.status==='novo'||e.status==='processando')&&e.progresso?`<div class="muted">${esc(e.progresso)}</div>`:''}${e.status==='erro'?`<div class="warn">${esc(e.erro)}</div>`:''}</div><span class="links" style="margin:0;justify-content:flex-end"><span class="tag ${esc(e.status)}">${esc(STN[e.status]||e.status)}</span>${(e.status==='erro'||e.status==='novo')&&!precisaLogin?`<button class="btn sm" type="button" data-a="proc" data-id="${esc(e.id)}">${e.status==='erro'?'Tentar de novo':'Analisar agora'}</button>`:''}</span></li>`).join(''):'<li class="empty">Nenhum envio ainda.</li>'}</ul>`;
 }
 async function processar(ids){
-  for(let k=0;k<ids.length;k++){
-    const el=$('#eSt');
-    if(el)el.textContent=`Analisando vídeo ${k+1} de ${ids.length}… pode levar 1 a 2 minutos. Se fechar o app, a fila continua sozinha.`;
-    try{await act('processarEnvio',ids[k],PIN)}catch(e){}
+  const lote=ids.slice(0,3);
+  for(let k=0;k<lote.length;k++){
+    for(let t=0;t<12;t++){
+      const el=$('#eSt'),ev0=D.envios.find(x=>x.id===lote[k]);
+      if(el)el.textContent=`Vídeo ${k+1} de ${lote.length}${ev0&&ev0.progresso&&ev0.progresso!=='Na fila'?' · '+ev0.progresso:''}… pode levar alguns minutos. Se fechar o app, a fila continua sozinha.`;
+      try{await act('processarEnvio',lote[k],C())}catch(e){break}
+      const ev=D.envios.find(x=>x.id===lote[k]);
+      if(!ev||ev.status!=='novo'||/limite/i.test(ev.progresso||''))break;
+    }
   }
-  const e2=$('#eSt');if(e2)e2.textContent='';
+  const e2=$('#eSt');if(e2)e2.textContent=ids.length>lote.length?`Os outros ${ids.length-lote.length} vídeos seguem na fila automática (um a cada poucos minutos).`:'';
   const nr=D.envios.filter(e=>ids.includes(e.id)&&e.status==='revisar').length;
   if(nr)toast(`${nr} vídeo${nr>1?'s':''} analisado${nr>1?'s':''}: aguardando revisão.`);
 }
 
 /* ---------- Revisar ---------- */
 function vRevisar(){
-  if(!isEd()){$('#v').innerHTML=`<h2>Revisar envios</h2><p class="sub">Só quem tem a senha de edição revisa e aprova os pontos.</p><div class="acts"><button class="btn pri" type="button" data-a="pin">Entrar como editor</button></div>`;return}
+  if(!isEd()){
+    const msg=D.cfg.login?(D.me?`<p class="sub">Você entrou como <b>${esc(D.me.nome)}</b> com acesso de membro: pode enviar links. Revisar e editar fica com a curimba; um administrador pode liberar seu acesso.</p>`:`<p class="sub">Entre com sua conta Google. Quem tem acesso de editor revisa e aprova os pontos.</p><div class="acts"><button class="btn pri" type="button" data-a="login">Entrar com Google</button></div>`):`<p class="sub">Só quem tem a senha de edição revisa e aprova os pontos.</p><div class="acts"><button class="btn pri" type="button" data-a="pin">Entrar como editor</button></div>`;
+    $('#v').innerHTML=`<h2>Revisar envios</h2>${msg}`;return}
   const ord={revisar:0,erro:1,processando:2,novo:3};
   const L=D.envios.filter(e=>e.status in ord).sort((a,b)=>ord[a.status]-ord[b.status]);
-  $('#v').innerHTML=`<h2>Revisar envios</h2><p class="sub">Confira letra, entidade e nome antes de entrar no banco.</p><ul>${L.length?L.map(e=>`<li class="item"><button class="t" type="button" data-a="${e.status==='revisar'?'abrirEnv':'proc'}" data-id="${esc(e.id)}"><b>${esc(e.titulo_video||e.url)}</b><span class="muted">${esc(e.enviado_por)}${e.obs?' · '+esc(e.obs):''}${e.n?' · '+e.n+' pontos':''}</span>${e.status==='erro'?`<div class="warn">${esc(e.erro)}</div>`:''}</button><span class="tag ${esc(e.status)}">${esc(STN[e.status])}</span></li>`).join(''):'<li class="empty">Nada para revisar.</li>'}</ul>`;
+  let h=`<h2>Revisar envios</h2><p class="sub">Confira letra, entidade e nome antes de entrar no banco.</p><ul>${L.length?L.map(e=>`<li class="item"><button class="t" type="button" data-a="${e.status==='revisar'?'abrirEnv':'proc'}" data-id="${esc(e.id)}"><b>${esc(e.titulo_video||e.url)}</b><span class="muted">${esc(e.enviado_por)}${e.obs?' · '+esc(e.obs):''}${e.n?' · '+e.n+' pontos':''}</span>${(e.status==='novo'||e.status==='processando')&&e.progresso?`<div class="muted">${esc(e.progresso)}</div>`:''}${e.status==='erro'?`<div class="warn">${esc(e.erro)}</div>`:''}</button><span class="tag ${esc(e.status)}">${esc(STN[e.status])}</span></li>`).join(''):'<li class="empty">Nada para revisar.</li>'}</ul>`;
+  if(isAdm()&&D.membros){h+=`<h3 style="margin:26px 0 4px">Membros</h3><p class="muted">Quem entrou com Google. Editores montam giras, editam pontos e aprovam envios.</p><ul>${D.membros.map(m=>`<li class="item"><div><b>${esc(m.nome)}</b><span class="muted">${esc(m.email)}${m.ultimo_acesso?' · último acesso '+esc(fd(m.ultimo_acesso.slice(0,10),{day:'2-digit',month:'short'})):''}</span></div><select data-papel="${esc(m.email)}" ${m.fixo?'disabled':''} aria-label="Papel de ${esc(m.nome)}" style="width:auto">${['membro','editor','admin'].map(pp=>`<option value="${pp}" ${pp===m.papel?'selected':''}>${PAPN[pp]}</option>`).join('')}</select></li>`).join('')}</ul>`}
+  if(D.historico&&D.historico.length){h+=`<details style="margin-top:22px"><summary><b>Histórico de alterações</b></summary><ul>${D.historico.map(x=>`<li class="item" style="grid-template-columns:1fr"><div><b>${esc(x.nome||x.email||'—')}</b> <span class="muted">${esc(x.acao)}</span><div class="muted">${esc(x.detalhe)}</div><span class="muted">${esc(x.quando.replace('T',' ').slice(0,16))}</span></div></li>`).join('')}</ul></details>`}
+  $('#v').innerHTML=h;
 }
 async function abrirEnv(id){
   st('Abrindo…');let e;try{e=await run('getEnvio',id)}catch(x){st('');toast(x.message);return}st('');
@@ -348,9 +370,9 @@ $('#dEnv').addEventListener('click',async e=>{const b=e.target.closest('[data-a]
       itens.push({nome:g('nome'),entidade:g('entidade'),linha:g('linha'),inicio:parseT(g('inicio')),letra:g('letra'),fonte_letra:p._fonte||p.fonte_letra,link_fonte:p._link||'',mesclar_id:g('mesclar')})}
     if(!itens.length){toast('Marque ao menos um ponto.');return}
     const gid=$('#eG').value;
-    try{const res=await act('aprovarEnvio',PIN,envAtual.id,itens,gid?{gira_id:gid,secao:$('#eS2').value}:null);$('#dEnv').close();toast(`${res.aprovados} ponto${res.aprovados>1?'s':''} no banco.`)}catch(x){}}
-  if(a==='eRep'){b.disabled=true;b.textContent='Reanalisando…';try{await act('processarEnvio',envAtual.id,PIN);abrirEnv(envAtual.id)}catch(x){b.disabled=false;b.textContent='Reanalisar'}}
-  if(a==='eDesc'){if(b.dataset.arm){try{await act('descartarEnvio',PIN,envAtual.id);$('#dEnv').close()}catch(x){}}else{b.dataset.arm=1;b.textContent='Toque de novo p/ descartar'}}
+    try{const res=await act('aprovarEnvio',C(),envAtual.id,itens,gid?{gira_id:gid,secao:$('#eS2').value}:null);$('#dEnv').close();toast(`${res.aprovados} ponto${res.aprovados>1?'s':''} no banco.`)}catch(x){}}
+  if(a==='eRep'){b.disabled=true;b.textContent='Reanalisando…';try{await act('processarEnvio',envAtual.id,C());abrirEnv(envAtual.id)}catch(x){b.disabled=false;b.textContent='Reanalisar'}}
+  if(a==='eDesc'){if(b.dataset.arm){try{await act('descartarEnvio',C(),envAtual.id);$('#dEnv').close()}catch(x){}}else{b.dataset.arm=1;b.textContent='Toque de novo p/ descartar'}}
 });
 
 /* ---------- Formulários ---------- */
@@ -362,14 +384,14 @@ function openForm(p,pre){pEdit=p||null;const v=p||pre||{};
   $('#dForm').showModal()}
 $('#fP').onsubmit=async e=>{e.preventDefault();const o={id:pEdit&&pEdit.id,nome:$('#pNome').value,entidade:$('#pEnt').value,linha:$('#pLin').value,youtube:$('#pYt').value,inicio:parseT($('#pIni').value),letra:$('#pLe').value,fonte_letra:$('#pFo').value,link_fonte:$('#pLf').value,obs:$('#pObs').value};
   if($('#pYt').value.trim()&&!vidOf($('#pYt').value)){toast('Link do YouTube não reconhecido.');return}
-  try{await act('savePonto',PIN,o);$('#dForm').close();toast('Ponto salvo.')}catch(x){}};
-$('#pDel').onclick=async()=>{const b=$('#pDel');if(!b.dataset.arm){b.dataset.arm=1;b.textContent='Toque de novo p/ excluir';return}try{await act('deletePonto',PIN,pEdit.id);$('#dForm').close()}catch(x){}};
+  try{await act('savePonto',C(),o);$('#dForm').close();toast('Ponto salvo.')}catch(x){}};
+$('#pDel').onclick=async()=>{const b=$('#pDel');if(!b.dataset.arm){b.dataset.arm=1;b.textContent='Toque de novo p/ excluir';return}try{await act('deletePonto',C(),pEdit.id);$('#dForm').close()}catch(x){}};
 
 let gEdit=null;
 function openGira(g){gEdit=g||null;$('#gH').textContent=g?'Editar gira':'Nova gira';$('#gD').value=g?g.data:hoje;$('#gT').value=g?g.titulo:'';$('#gCl').hidden=!!g;$('#gDel').hidden=!g;$('#gDel').textContent='Excluir gira';delete $('#gDel').dataset.arm;
   $('#gC').innerHTML='<option value="">Só abertura e encerramento da última gira</option><option value="-">Vazio</option>'+sorted().map(x=>`<option value="${esc(x.id)}">${esc(fd(x.data,{day:'2-digit',month:'short'}))} · ${esc(x.titulo)}</option>`).join('');$('#dGira').showModal()}
-$('#fG').onsubmit=async e=>{e.preventDefault();try{const r=await act('saveGira',PIN,{id:gEdit&&gEdit.id,data:$('#gD').value,titulo:$('#gT').value},$('#gC').value);if(r.giraId){cur=r.giraId;render()}$('#dGira').close()}catch(x){}};
-$('#gDel').onclick=async()=>{const b=$('#gDel');if(!b.dataset.arm){b.dataset.arm=1;b.textContent='Toque de novo p/ excluir';return}try{await act('deleteGira',PIN,gEdit.id);$('#dGira').close()}catch(x){}};
+$('#fG').onsubmit=async e=>{e.preventDefault();try{const r=await act('saveGira',C(),{id:gEdit&&gEdit.id,data:$('#gD').value,titulo:$('#gT').value},$('#gC').value);if(r.giraId){cur=r.giraId;render()}$('#dGira').close()}catch(x){}};
+$('#gDel').onclick=async()=>{const b=$('#gDel');if(!b.dataset.arm){b.dataset.arm=1;b.textContent='Toque de novo p/ excluir';return}try{await act('deleteGira',C(),gEdit.id);$('#dGira').close()}catch(x){}};
 
 function openPick(tipo,idx){pick={tipo,idx};$('#kH').textContent=tipo==='add'?'Adicionar ponto à gira':'Escolher ponto para este momento';
   $('#kSec').innerHTML=SECS.map(([k,n])=>`<option value="${k}" ${k==='en'?'selected':''}>${esc(n)}</option>`).join('');$('#kSecL').hidden=tipo!=='add';
@@ -377,12 +399,15 @@ function openPick(tipo,idx){pick={tipo,idx};$('#kH').textContent=tipo==='add'?'A
 function listaPick(){const t=nrm($('#kQ').value).trim();const L=D.pontos.filter(p=>!t||nrm(p.nome+' '+p.entidade+' '+p.linha+' '+p.letra).includes(t)).slice(0,60);
   $('#kL').innerHTML=L.length?L.map(p=>`<li class="item"><button class="t" type="button" data-id="${esc(p.id)}"><b>${esc(p.nome)}</b><span class="ent"><i class="dot" style="--c:${cor(p.linha,p.entidade)}"></i>${esc(p.entidade||p.linha)}</span></button></li>`).join(''):'<li class="empty">Nenhum ponto no banco com essa busca.</li>'}
 $('#kQ').oninput=listaPick;
-function aplicaPick(it){const L=plain(cur);if(pick.tipo==='add')L.push(Object.assign({secao:$('#kSec').value},it));else Object.assign(L[pick.idx],it);act('saveRepertorio',PIN,cur,L);$('#dPick').close()}
+function aplicaPick(it){const L=plain(cur);if(pick.tipo==='add')L.push(Object.assign({secao:$('#kSec').value},it));else Object.assign(L[pick.idx],it);act('saveRepertorio',C(),cur,L);$('#dPick').close()}
 $('#kL').onclick=e=>{const b=e.target.closest('[data-id]');if(b)aplicaPick({ponto_id:b.dataset.id})};
 $('#kRb').onclick=()=>{const r=$('#kR').value.trim();if(!r){toast('Escreva o marcador.');return}aplicaPick({ponto_id:'',rotulo:r,entidade:$('#kE').value.trim()})};
 
 $('#fPin').onsubmit=async e=>{e.preventDefault();const v=$('#pin').value;try{const ok=await run('checkPin',v);if(ok){PIN=v;ls.set('pin',v);$('#dPin').close();render();toast('Modo editor ativo.')}else toast('Senha incorreta.')}catch(x){toast(x.message)}};
-$('#bEd').onclick=()=>{if(isEd()&&D.cfg.pin){PIN='';ls.set('pin','');edit=false;render();toast('Saiu do modo editor.')}else if(!isEd()){$('#pin').value='';$('#dPin').showModal()}else toast('Sem senha configurada: todos podem editar.')};
+$('#bEd').onclick=()=>{if(D&&D.cfg.login){if(D.me){$('#cInfo').textContent=D.me.email+' · '+(PAPN[D.me.papel]||D.me.papel);$('#cNome').value=D.me.nome||'';$('#dConta').showModal()}else irLogin();return}
+  if(isEd()&&D.cfg.pin){PIN='';ls.set('pin','');edit=false;render();toast('Saiu do modo editor.')}else if(!isEd()){$('#pin').value='';$('#dPin').showModal()}else toast('Sem senha configurada: todos podem editar.')};
+$('#fConta').onsubmit=async e=>{e.preventDefault();try{await act('setNome',C(),$('#cNome').value);$('#dConta').close();toast('Nome salvo.')}catch(x){}};
+$('#cSair').onclick=()=>{SESS='';ls.set('sess','');if(D)D.me=null;edit=false;$('#dConta').close();run('getData','').then(setData);toast('Você saiu.')};
 
 /* ---------- Eventos ---------- */
 document.addEventListener('click',async e=>{
@@ -400,7 +425,7 @@ document.addEventListener('click',async e=>{
   if(a==='editGira')openGira(G());
   if(a==='up')moveRep(i,-1);if(a==='dn')moveRep(i,1);
   if(a==='troca')openPick('troca',i);
-  if(a==='rm'){const L=plain(cur);L.splice(i,1);act('saveRepertorio',PIN,cur,L)}
+  if(a==='rm'){const L=plain(cur);L.splice(i,1);act('saveRepertorio',C(),cur,L)}
   if(a==='bly'||a==='bplay')openLy(filtroBanco().map(p=>({p})),i,a==='bplay');
   if(a==='novoP')openForm(null);
   if(a==='ext'){const qq=q.trim();if(qq.length<3){toast('Digite um nome ou trecho na busca primeiro.');return}st('Buscando…');try{ext={q:qq,r:await run('buscarExterno',qq)}}catch(x){toast(x.message);ext=null}st('');renderExt()}
@@ -408,18 +433,23 @@ document.addEventListener('click',async e=>{
   if(a==='proc'){b.disabled=true;b.textContent='Analisando…';await processar([b.dataset.id]).catch(()=>{})}
   if(a==='abrirEnv')abrirEnv(b.dataset.id);
   if(a==='pin'){$('#pin').value='';$('#dPin').showModal()}
+  if(a==='login')irLogin();
 });
 document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;listaBanco()}});
 document.addEventListener('change',e=>{if(e.target.id==='fl'){fl=e.target.value;listaBanco()}});
 document.addEventListener('submit',async e=>{if(e.target.id!=='fE')return;e.preventDefault();
-  const nome=$('#eN').value.trim();ls.set('nome',nome);$('#eS').disabled=true;
-  try{const r=await act('enviarLinks',$('#eL').value,nome,$('#eO').value);
-    const msg=[];if(r.novos.length)msg.push(`${r.novos.length} vídeo${r.novos.length>1?'s':''} na fila`);if(r.repetidos.length)msg.push(`${r.repetidos.length} já enviado${r.repetidos.length>1?'s':''} antes`);toast(msg.join(' · '));
+  const nEl=$('#eN'),nome=nEl?nEl.value.trim():'';if(nEl)ls.set('nome',nome);$('#eS').disabled=true;
+  try{const r=await act('enviarLinks',C(),$('#eL').value,nome,$('#eO').value);
+    const msg=[];if(r.novos.length)msg.push(`${r.novos.length} vídeo${r.novos.length>1?'s':''} na fila`);if(r.daPlaylist)msg.push(`${r.daPlaylist} vieram de playlist`);if(r.repetidos.length)msg.push(`${r.repetidos.length} já enviado${r.repetidos.length>1?'s':''} antes`);toast(msg.join(' · '));
     if(r.novos.length&&D.cfg.gemini)await processar(r.novos)}catch(x){}
   const s=$('#eS');if(s)s.disabled=false});
+document.addEventListener('change',e=>{const sel=e.target.closest('[data-papel]');if(sel)act('setPapel',C(),sel.dataset.papel,sel.value).then(()=>toast('Papel atualizado.')).catch(()=>{})});
 for(const d of document.querySelectorAll('dialog'))d.addEventListener('click',e=>{if(e.target===d)d.close()});
 
-run('getData').then(setData).catch(e=>{$('#v').innerHTML=`<p class="warn">Não foi possível carregar: ${esc(e.message||e)}</p>`});
+run('getData',C()).then(d=>{setData(d);
+  try{google.script.url.getLocation(loc=>{const t=loc&&loc.parameter&&loc.parameter.login;if(!t||!D.cfg.login)return;
+    act('entrar',t).then(r=>{SESS=r.sess;ls.set('sess',SESS);toast('Bem-vindo(a), '+r.me.nome+'!')}).catch(()=>{})})}catch(x){}
+}).catch(e=>{$('#v').innerHTML=`<p class="warn">Não foi possível carregar: ${esc(e.message||e)}</p>`});
 }
 </script>
 </body>
