@@ -2,23 +2,21 @@
  * TEULO Login — identifica quem acessa o Repertório das Giras.
  *
  * Projeto separado de propósito: roda como a pessoa que acessa e só pede permissão
- * para ver o e-mail dela. Gera um token assinado (válido por 10 min) e devolve ao app.
+ * para ver o e-mail dela. Pede ao Google um comprovante de identidade (ID token, válido ~1 h)
+ * e devolve ao app principal, que confere o comprovante direto com o Google.
+ * Não há segredo para copiar entre os projetos.
  *
- * Propriedades do script:
- *   APP_URL       link do app "Repertório das Giras" (termina em /exec)
- *   LOGIN_SECRET  o mesmo segredo configurado no projeto do Repertório
+ * Propriedade do script:
+ *   APP_URL   link do app "Repertório das Giras" (termina em /exec)
  */
 function doGet() {
-  const props = PropertiesService.getScriptProperties();
-  const app = props.getProperty('APP_URL') || '';
-  const segredo = props.getProperty('LOGIN_SECRET') || '';
+  const app = PropertiesService.getScriptProperties().getProperty('APP_URL') || '';
   const email = (Session.getActiveUser().getEmail() || '').toLowerCase();
-  if (!app || !segredo) return pagina_('Login ainda não configurado', 'Falta configurar APP_URL e LOGIN_SECRET no projeto TEULO Login.', '');
+  if (!app) return pagina_('Login ainda não configurado', 'Falta configurar APP_URL no projeto TEULO Login.', '');
   if (!email) return pagina_('Não consegui ver sua conta', 'Entre com uma conta Google e autorize o acesso ao seu e-mail.', '');
-  const payload = Utilities.base64EncodeWebSafe(JSON.stringify({ e: email, t: 'l', x: Date.now() + 10 * 60 * 1000 })).replace(/=+$/, '');
-  const assinatura = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(payload, segredo)).replace(/=+$/, '');
-  const destino = app + '?login=' + encodeURIComponent(payload + '.' + assinatura);
-  return pagina_('Você entrou como', email, destino);
+  const token = ScriptApp.getIdentityToken();
+  if (!token) return pagina_('Não consegui confirmar sua conta', 'Tente sair e entrar de novo.', '');
+  return pagina_('Você entrou como', email, app + '?login=' + encodeURIComponent(token));
 }
 
 function pagina_(titulo, texto, destino) {
