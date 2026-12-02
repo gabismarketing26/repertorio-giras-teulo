@@ -83,7 +83,8 @@ input[type=checkbox]{width:22px;height:22px}
 .item button.t{background:none;border:0;text-align:start;padding:0;min-height:44px}
 .item b{display:block;font-size:16px;line-height:1.25}
 .tag{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700;border-radius:999px;padding:2px 9px;background:var(--card);color:var(--mut);white-space:nowrap}
-.tag.novo,.tag.processando{color:var(--warn)}.tag.revisar{color:var(--acc)}.tag.concluido{color:var(--ok)}.tag.erro{color:var(--acc)}
+.tag.novo,.tag.processando{color:var(--warn)}.tag.revisar{color:var(--acc)}.tag.concluido{color:var(--ok)}.tag.erro{color:var(--acc)}.tag.duplicado{color:var(--mut)}
+.pc.rep{border-style:dashed}
 dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:min(680px,100%);max-width:100%;max-height:94vh;margin:auto auto 0;border-radius:20px 20px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.25)}
 dialog::backdrop{background:rgba(10,8,14,.55)}
 @media(min-width:720px){dialog{margin:auto;border-radius:20px}}
@@ -182,7 +183,7 @@ const run=(fn,...a)=>new Promise((ok,ko)=>google.script.run.withSuccessHandler(o
 const ls={get(k){try{return localStorage.getItem(k)||''}catch(e){return ''}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const SECS=[['ab','Abertura'],['ch','Chamada e saudação'],['en','Entidades'],['ms','Entidades da mãe de santo'],['fe','Encerramento']];
 const SECN=Object.fromEntries(SECS), SECI=Object.fromEntries(SECS.map(([k],i)=>[k,i]));
-const STN={novo:'Na fila',processando:'Analisando',revisar:'Para revisar',concluido:'No banco',erro:'Erro',descartado:'Descartado'};
+const STN={novo:'Na fila',processando:'Analisando',revisar:'Para revisar',concluido:'No banco',erro:'Erro',descartado:'Descartado',duplicado:'Repetido'};
 const COR={'Exu':'#9b1c1c','Pombagira':'#c2185b','Malandros':'#d12f2f','Caboclos':'#2f8a3a','Boiadeiros':'#8b5e34','Pretos Velhos':'#7a5a3a','Erês':'#e0559a','Baianos':'#c9a227','Marinheiros':'#2a7fd6','Ciganos':'#b0307a','Oxalá':'#8f8f99','Iemanjá':'#2a7fd6','Oxum':'#c9a000','Iansã':'#d18a00','Nanã':'#6b4fa0','Xangô':'#a0522d','Ogum':'#2453c4','Oxóssi':'#2f8a3a','Obaluaê':'#6d5a3a','Oxumarê':'#1f9a8a','Ossain':'#3c7a2a','Defumação':'#6f6a78','Abertura e encerramento':'#8f8f99'};
 let D=null,PM={},tab='giras',cur=null,edit=false,PIN=ls.get('pin'),SESS=ls.get('sess'),q='',fl='',fs=+ls.get('fs')||20,ext=null,lyL=[],lyI=0,pick=null,envAtual=null;
 
@@ -307,15 +308,15 @@ function vEnviar(){
   ${D.cfg.youtube?'':'<p class="muted">Playlists precisam da chave do YouTube configurada; vídeos avulsos funcionam sem ela.</p>'}
   <div class="acts"><button class="btn pri" id="eS">Enviar</button></div><p id="eSt" class="muted" aria-live="polite"></p></form>`}
   <h3 style="margin:22px 0 4px">Envios recentes</h3>
-  <ul>${L.length?L.map(e=>`<li class="item"><div><b>${esc(e.titulo_video||e.url)}</b><span class="muted">${esc(e.enviado_por)} · ${esc(fd(e.criado_em.slice(0,10),{day:'2-digit',month:'short'}))}${e.n?' · '+e.n+' ponto'+(e.n>1?'s':''):''}</span>${(e.status==='novo'||e.status==='processando')&&e.progresso?`<div class="muted">${esc(e.progresso)}</div>`:''}${e.status==='erro'?`<div class="warn">${esc(e.erro)}</div>`:''}</div><span class="links" style="margin:0;justify-content:flex-end"><span class="tag ${esc(e.status)}">${esc(STN[e.status]||e.status)}</span>${(e.status==='erro'||e.status==='novo')&&!precisaLogin?`<button class="btn sm" type="button" data-a="proc" data-id="${esc(e.id)}">${e.status==='erro'?'Tentar de novo':'Analisar agora'}</button>`:''}</span></li>`).join(''):'<li class="empty">Nenhum envio ainda.</li>'}</ul>`;
+  <ul>${L.length?L.map(e=>`<li class="item"><div><b>${esc(e.titulo_video||e.url)}</b><span class="muted">${esc(e.enviado_por)} · ${esc(fd(e.criado_em.slice(0,10),{day:'2-digit',month:'short'}))}${e.n?' · '+e.n+' ponto'+(e.n>1?'s':''):''}</span>${(e.status==='novo'||e.status==='processando'||e.status==='duplicado')&&e.progresso?`<div class="muted">${esc(e.progresso)}</div>`:''}${e.status==='erro'?`<div class="warn">${esc(e.erro)}</div>`:''}</div><span class="links" style="margin:0;justify-content:flex-end"><span class="tag ${esc(e.status)}">${esc(STN[e.status]||e.status)}</span>${(e.status==='erro'||e.status==='novo')&&!precisaLogin?`<button class="btn sm" type="button" data-a="proc" data-id="${esc(e.id)}">${e.status==='erro'?'Tentar de novo':'Analisar agora'}</button>`:''}${e.status==='duplicado'&&!e.n&&isEd()?`<button class="btn sm" type="button" data-a="forcar" data-id="${esc(e.id)}">Analisar mesmo assim</button>`:''}</span></li>`).join(''):'<li class="empty">Nenhum envio ainda.</li>'}</ul>`;
 }
-async function processar(ids){
+async function processar(ids,forcar){
   const lote=ids.slice(0,3);
   for(let k=0;k<lote.length;k++){
     for(let t=0;t<12;t++){
       const el=$('#eSt'),ev0=D.envios.find(x=>x.id===lote[k]);
       if(el)el.textContent=`Vídeo ${k+1} de ${lote.length}${ev0&&ev0.progresso&&ev0.progresso!=='Na fila'?' · '+ev0.progresso:''}… pode levar alguns minutos. Se fechar o app, a fila continua sozinha.`;
-      try{await act('processarEnvio',lote[k],C())}catch(e){break}
+      try{await act('processarEnvio',lote[k],C(),!!forcar&&t===0)}catch(e){break}
       const ev=D.envios.find(x=>x.id===lote[k]);
       if(!ev||ev.status!=='novo'||/limite/i.test(ev.progresso||''))break;
     }
@@ -330,9 +331,9 @@ function vRevisar(){
   if(!isEd()){
     const msg=D.cfg.login?(D.me?`<p class="sub">Você entrou como <b>${esc(D.me.nome)}</b> com acesso de membro: pode enviar links. Revisar e editar fica com a curimba; um administrador pode liberar seu acesso.</p>`:`<p class="sub">Entre com sua conta Google. Quem tem acesso de editor revisa e aprova os pontos.</p><div class="acts"><button class="btn pri" type="button" data-a="login">Entrar com Google</button></div>`):`<p class="sub">Só quem tem a senha de edição revisa e aprova os pontos.</p><div class="acts"><button class="btn pri" type="button" data-a="pin">Entrar como editor</button></div>`;
     $('#v').innerHTML=`<h2>Revisar envios</h2>${msg}`;return}
-  const ord={revisar:0,erro:1,processando:2,novo:3};
+  const ord={revisar:0,erro:1,processando:2,novo:3,duplicado:4};
   const L=D.envios.filter(e=>e.status in ord).sort((a,b)=>ord[a.status]-ord[b.status]);
-  let h=`<h2>Revisar envios</h2><p class="sub">Confira letra, entidade e nome antes de entrar no banco.</p><ul>${L.length?L.map(e=>`<li class="item"><button class="t" type="button" data-a="${e.status==='revisar'?'abrirEnv':'proc'}" data-id="${esc(e.id)}"><b>${esc(e.titulo_video||e.url)}</b><span class="muted">${esc(e.enviado_por)}${e.obs?' · '+esc(e.obs):''}${e.n?' · '+e.n+' pontos':''}</span>${(e.status==='novo'||e.status==='processando')&&e.progresso?`<div class="muted">${esc(e.progresso)}</div>`:''}${e.status==='erro'?`<div class="warn">${esc(e.erro)}</div>`:''}</button><span class="tag ${esc(e.status)}">${esc(STN[e.status])}</span></li>`).join(''):'<li class="empty">Nada para revisar.</li>'}</ul>`;
+  let h=`<h2>Revisar envios</h2><p class="sub">Confira letra, entidade e nome antes de entrar no banco.</p><ul>${L.length?L.map(e=>`<li class="item"><button class="t" type="button" data-a="${e.status==='revisar'||(e.status==='duplicado'&&e.n)?'abrirEnv':e.status==='duplicado'?'forcar':'proc'}" data-id="${esc(e.id)}"><b>${esc(e.titulo_video||e.url)}</b><span class="muted">${esc(e.enviado_por)}${e.obs?' · '+esc(e.obs):''}${e.n?' · '+e.n+' pontos':''}</span>${(e.status==='novo'||e.status==='processando'||e.status==='duplicado'||e.status==='revisar')&&e.progresso?`<div class="muted">${esc(e.progresso)}</div>`:''}${e.status==='erro'?`<div class="warn">${esc(e.erro)}</div>`:''}</button><span class="tag ${esc(e.status)}">${esc(STN[e.status])}</span></li>`).join(''):'<li class="empty">Nada para revisar.</li>'}</ul>`;
   if(isAdm()&&D.membros){h+=`<h3 style="margin:26px 0 4px">Membros</h3><p class="muted">Quem entrou com Google. Editores montam giras, editam pontos e aprovam envios.</p><ul>${D.membros.map(m=>`<li class="item"><div><b>${esc(m.nome)}</b><span class="muted">${esc(m.email)}${m.ultimo_acesso?' · último acesso '+esc(fd(m.ultimo_acesso.slice(0,10),{day:'2-digit',month:'short'})):''}</span></div><select data-papel="${esc(m.email)}" ${m.fixo?'disabled':''} aria-label="Papel de ${esc(m.nome)}" style="width:auto">${['membro','editor','admin'].map(pp=>`<option value="${pp}" ${pp===m.papel?'selected':''}>${PAPN[pp]}</option>`).join('')}</select></li>`).join('')}</ul>`}
   if(D.historico&&D.historico.length){h+=`<details style="margin-top:22px"><summary><b>Histórico de alterações</b></summary><ul>${D.historico.map(x=>`<li class="item" style="grid-template-columns:1fr"><div><b>${esc(x.nome||x.email||'—')}</b> <span class="muted">${esc(x.acao)}</span><div class="muted">${esc(x.detalhe)}</div><span class="muted">${esc(x.quando.replace('T',' ').slice(0,16))}</span></div></li>`).join('')}</ul></details>`}
   $('#v').innerHTML=h;
@@ -341,10 +342,10 @@ async function abrirEnv(id){
   st('Abrindo…');let e;try{e=await run('getEnvio',id)}catch(x){st('');toast(x.message);return}st('');
   envAtual=e;const r=e.resultado||{pontos:[]},v=r.video||{};
   let h=`<h3>${esc(v.titulo||e.url)}</h3><p class="muted">${esc(v.canal||'')} · enviado por ${esc(e.enviado_por)}${e.obs?' · “'+esc(e.obs)+'”':''}<br>Leu ${v.tem_descricao?'a descrição':'sem descrição'} e ${+v.comentarios_lidos||0} comentários · ${esc(r.modelo||'')}</p>
-  <div id="ePl"><button class="btn" type="button" data-a="ePlay" data-t="0">▶ Ver o vídeo aqui</button></div>${r.observacoes?`<p class="muted">Observação do identificador: ${esc(r.observacoes)}</p>`:''}`;
+  ${r.duplicado_de?`<p class="warn">Marcado como repetido antes de gastar análise: parece ser “${esc(r.duplicado_de.nome)}” (${Math.round(r.duplicado_de.score*100)}%).</p>`:''}<div id="ePl"><button class="btn" type="button" data-a="ePlay" data-t="0">▶ Ver o vídeo aqui</button></div>${r.observacoes?`<p class="muted">Observação do identificador: ${esc(r.observacoes)}</p>`:''}`;
   if(!r.pontos.length)h+='<p class="empty">Nenhum ponto identificado neste vídeo.</p>';
   r.pontos.forEach((p,i)=>{const b0=p.banco&&p.banco[0];
-    h+=`<div class="pc" data-i="${i}"><div class="hd"><input type="checkbox" data-k="on" checked aria-label="Incluir ponto ${i+1}"><b>Ponto ${i+1}${p.tipo?' · '+esc(p.tipo):''}</b><span class="tag">${Math.round((+p.confianca||0)*100)}% certeza</span></div>
+    h+=`<div class="pc${p.repetido?' rep off':''}" data-i="${i}"><div class="hd"><input type="checkbox" data-k="on" ${p.repetido?'':'checked'} aria-label="Incluir ponto ${i+1}"><b>Ponto ${i+1}${p.tipo?' · '+esc(p.tipo):''}</b>${p.repetido?'<span class="tag duplicado">Repetido</span>':''}<span class="tag">${Math.round((+p.confianca||0)*100)}% certeza</span></div>
     <label class="f">Nome<input data-k="nome" value="${esc(p.nome)}"></label>
     <div class="grid2"><label class="f">Entidade foco<input data-k="entidade" value="${esc(p.entidade)}"></label><label class="f">Linha<select data-k="linha">${D.linhas.map(l=>`<option ${l===p.linha?'selected':''}>${esc(l)}</option>`).join('')}</select></label></div>
     <div class="grid2"><label class="f">Começa em<input data-k="inicio" value="${fmtT(p.inicio)}" inputmode="numeric"></label><div style="align-self:end;margin:8px 0"><button class="btn sm" type="button" data-a="ePlay" data-t="${+p.inicio||0}">▶ Ouvir este ponto</button></div></div>
@@ -432,6 +433,7 @@ document.addEventListener('click',async e=>{
   if(a==='extNovo'){const x=ext.r[+b.dataset.x];openForm(null,{nome:x.titulo.replace(/^Ponto d[eao]s?\s+[^–-]+[–-]\s*/i,'')||x.titulo,linha:linhaDe(x.linha.split(',')[0]),link_fonte:x.link,letra:x.letra||'',fonte_letra:x.letra?'pontosdeumbanda.com.br':''})}
   if(a==='proc'){b.disabled=true;b.textContent='Analisando…';await processar([b.dataset.id]).catch(()=>{})}
   if(a==='abrirEnv')abrirEnv(b.dataset.id);
+  if(a==='forcar'){b.disabled=true;await processar([b.dataset.id],true).catch(()=>{})}
   if(a==='pin'){$('#pin').value='';$('#dPin').showModal()}
   if(a==='login')irLogin();
 });

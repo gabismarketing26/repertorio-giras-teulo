@@ -558,14 +558,15 @@ function getEnvio(id) {
   return Object.assign({}, e, { resultado: r });
 }
 /** Processa (ou continua) um envio. Reprocessar um já analisado exige edição. */
-function processarEnvio(id, cred) {
+function processarEnvio(id, cred, forcar) {
   const e = ler_('Envios').find(x => x.id === id);
   if (!e) throw new Error('Envio não encontrado.');
   let m = null;
-  if (e.status === 'revisar' || e.status === 'concluido' || e.status === 'descartado') {
+  if (e.status === 'revisar' || e.status === 'concluido' || e.status === 'descartado' || e.status === 'duplicado') {
     m = exigeEd_(cred);
     e.resultado = '';
-    log_(m, 'reanalisou envio', e.titulo_video || e.url);
+    e._forcar = true;
+    log_(m, e.status === 'duplicado' ? 'mandou analisar um envio marcado como repetido' : 'reanalisou envio', e.titulo_video || e.url);
   } else if (loginAtivo_()) m = membro_(cred);
   if (e.status === 'processando' && minutosDesde_(e.atualizado_em) < 8) return dados_(m);
   processar_(e, Date.now() + 4 * 60e3);
@@ -598,6 +599,17 @@ function processar_(e, prazo) {
       e.titulo_video = meta.titulo || e.titulo_video;
       e.duracao = dur ? fmtT_(dur) : '';
       salvaResultados_(e.id, []);
+      // Checagem barata (só YouTube): vídeo curto de um ponto que a casa já tem não gasta Gemini.
+      const dup = e._forcar ? null : preDuplicado_(e, meta);
+      if (dup) {
+        e.status = 'duplicado';
+        e.progresso = 'Parece repetido: ' + dup.nome + (dup.tipo === 'banco' ? ' (já no banco)' : ' (já enviado)');
+        e.erro = '';
+        st.duplicado_de = dup;
+        e.resultado = JSON.stringify(st);
+        salvaEnvio_(e);
+        return;
+      }
     }
     while (st.feitas < st.total) {
       if (st.feitas > 0 && Date.now() > prazo) break;
@@ -605,7 +617,8 @@ function processar_(e, prazo) {
       const fim = st.total > 1 ? Math.min((st.feitas + 1) * JANELA, st.video.duracao) : null;
       e.progresso = st.total > 1 ? 'Analisando parte ' + (st.feitas + 1) + ' de ' + st.total : 'Analisando';
       salvaEnvio_(e);
-      const g = gemini_(st.video.url, meta, e.obs, ini, fim);
+      const ja = st.feitas > 0 ? lerResultados_(e.id).map(p => p.nome + ' (' + fmtT_(p.inicio) + ')') : [];
+      const g = gemini_(st.video.url, meta, e.obs, ini, fim, ja);
       const achados = (g.pontos || []).slice(0, 40).map(limpaAchado_).filter(p => ini === null || (p.inicio >= ini - 30 && p.inicio < fim + 30));
       if (achados.length) anexar_('Resultados', achados.map((p, i) => ({ id: uid_(), envio_id: e.id, ordem: st.feitas * 1000 + i, json: JSON.stringify(p) })));
       if (g.observacoes) st.observacoes = (st.observacoes ? st.observacoes + ' ' : '') + (st.total > 1 ? '[parte ' + (st.feitas + 1) + '] ' : '') + limpa_(g.observacoes, 300);
@@ -618,9 +631,10 @@ function processar_(e, prazo) {
       e.status = 'novo';
       e.progresso = 'Parte ' + st.feitas + ' de ' + st.total + ' pronta; continua na fila';
     } else {
-      finaliza_(e.id);
-      e.status = 'revisar';
-      e.progresso = '';
+      const pts = finaliza_(e.id);
+      const novos = pts.filter(p => !p.repetido).length;
+      if (pts.length && !novos) { e.status = 'duplicado'; e.progresso = 'Todos os ' + pts.length + ' pontos já estão no banco ou em outro envio'; }
+      else { e.status = 'revisar'; e.progresso = pts.length && novos < pts.length ? (pts.length - novos) + ' de ' + pts.length + ' pontos já existiam' : ''; }
     }
   } catch (err) {
     const msg = String(err && err.message || err);
@@ -653,18 +667,61 @@ function finaliza_(envioId) {
   const todos = lerResultados_(envioId).sort((a, b) => a.inicio - b.inicio);
   const unicos = [];
   todos.forEach(p => {
-    const igual = unicos.find(u => norm_(u.nome) === norm_(p.nome) || (u.letra && p.letra && similaridade_(u.letra, p.letra) > 0.6));
+    const igual = unicos.find(u => mesmoPonto_(u, p));
     if (igual) {
       if ((p.letra || '').length > (igual.letra || '').length && p.confianca >= igual.confianca) { igual.letra = p.letra; igual.fonte_letra = p.fonte_letra; }
       igual.observacao = limpa_((igual.observacao ? igual.observacao + ' ' : '') + 'Repete em ' + fmtT_(p.inicio) + '.', 300);
     } else unicos.push(p);
   });
   const banco = ler_('Pontos');
+  // Pontos de outros envios ainda esperando revisão (evita aprovar o mesmo ponto duas vezes).
+  const pendentes = {};
+  ler_('Envios').filter(x => x.id !== envioId && x.status === 'revisar').forEach(x => { pendentes[x.id] = x.titulo_video || x.url; });
+  const outros = ler_('Resultados').filter(r => pendentes[r.envio_id]).map(r => { try { return Object.assign(JSON.parse(r.json), { _envio: r.envio_id }); } catch (x) { return null; } }).filter(Boolean);
   unicos.forEach(p => {
     p.banco = parecidos_(banco, p);
-    try { p.pdu = pduMatch_(p); } catch (x) { p.pdu = []; }
+    const b0 = p.banco[0];
+    const o = outros.find(x => mesmoPonto_(x, p));
+    if (o) p.outro_envio = { id: o._envio, titulo: pendentes[o._envio], nome: o.nome };
+    p.repetido = !!((b0 && b0.score >= 0.75) || o);
+    if (b0 && b0.score >= 0.75) p.observacao = limpa_('Já está no banco como "' + b0.nome + '". ' + (p.observacao || ''), 300);
+    else if (o) p.observacao = limpa_('Também está no envio "' + pendentes[o._envio] + '". ' + (p.observacao || ''), 300);
+    // Só consulta o pontosdeumbanda para o que é novo.
+    if (p.repetido) p.pdu = [];
+    else { try { p.pdu = pduMatch_(p); } catch (x) { p.pdu = []; } }
   });
   salvaResultados_(envioId, unicos);
+  return unicos;
+}
+
+/**
+ * Antes do Gemini: vídeo curto (até 15 min) cujo título/descrição bate com um ponto do banco
+ * ou com o título de outro envio é marcado como repetido. Lives e vídeos longos sempre são analisados.
+ */
+function preDuplicado_(e, meta) {
+  if (meta.duracao && meta.duracao > 900) return null;
+  const titulo = tituloLimpo_(meta.titulo);
+  if (palavras_(titulo).length < 2) return null;
+  const letraDesc = (String(meta.descricao || '').match(/\n/g) || []).length >= 3 ? meta.descricao.slice(0, 1500) : '';
+  let melhor = null;
+  ler_('Pontos').forEach(p => {
+    const st = similaridade_(titulo, p.nome + ' ' + (p.entidade || ''));
+    const sl = letraDesc && p.letra ? similaridade_(letraDesc, p.letra) : 0;
+    const s = Math.max(st, sl);
+    if ((st >= 0.7 || sl >= 0.55) && (!melhor || s > melhor.score)) melhor = { tipo: 'banco', id: p.id, nome: p.nome, score: Math.round(s * 100) / 100 };
+  });
+  if (melhor) return melhor;
+  ler_('Envios').forEach(x => {
+    if (x.id === e.id || x.video_id === e.video_id || ['erro', 'descartado', 'novo'].indexOf(x.status) >= 0 || !x.titulo_video) return;
+    const s = similaridade_(titulo, tituloLimpo_(x.titulo_video));
+    if (s >= 0.8 && (!melhor || s > melhor.score)) melhor = { tipo: 'envio', id: x.id, nome: x.titulo_video, score: Math.round(s * 100) / 100 };
+  });
+  return melhor;
+}
+function tituloLimpo_(t) {
+  return norm_(String(t || '').split(/\s[|•]\s/)[0])
+    .replace(/\b(pontos?|cantados?|umbanda|candomble|letra|legendado|oficial|video|clipe|ao vivo|live|com|part|feat|curimba|atabaque|toque|hd|4k)\b/g, ' ')
+    .replace(/\s+/g, ' ').trim();
 }
 /** Gatilho a cada 5 min: processa envios pendentes e continua vídeos longos. */
 function processarFila() {
@@ -780,13 +837,14 @@ function ytInfo_(vid) {
   return out;
 }
 
-function promptGemini_(meta, obs, ini, fim) {
+function promptGemini_(meta, obs, ini, fim, ja) {
   const coment = meta.comentarios.map((c, i) => '[' + (i + 1) + '] (' + c.curtidas + ' curtidas) ' + c.texto).join('\n---\n').slice(0, 9000);
   const trecho = ini === null || ini === undefined ? '' : [
     '',
     'IMPORTANTE: este vídeo é longo e está sendo analisado em partes. Analise SOMENTE o trecho entre ' + fmtT_(ini) + ' e ' + fmtT_(fim) + '.',
     'Liste apenas os pontos que COMEÇAM dentro desse trecho (um ponto que começou antes pertence à parte anterior).',
-    'inicio_seg é contado a partir do começo do vídeo inteiro.'
+    'inicio_seg é contado a partir do começo do vídeo inteiro.',
+    ja && ja.length ? 'Pontos JÁ identificados nas partes anteriores (não transcreva de novo; se forem cantados outra vez neste trecho, ignore): ' + ja.slice(0, 60).join('; ') + '.' : ''
   ].join('\n');
   return [
     'Você é um ogã experiente de umbanda ajudando um terreiro a catalogar pontos cantados.',
@@ -835,11 +893,11 @@ function corpoGemini_(videoUrl, prompt, ini, fim, simples) {
   return body;
 }
 
-function gemini_(videoUrl, meta, obs, ini, fim) {
+function gemini_(videoUrl, meta, obs, ini, fim, ja) {
   const key = prop_('GEMINI_API_KEY');
   if (!key) throw new Error('Falta configurar GEMINI_API_KEY nas propriedades do script.');
   let simples = prop_('GEMINI_SIMPLES') === 'sim';
-  const prompt = promptGemini_(meta, obs, ini, fim);
+  const prompt = promptGemini_(meta, obs, ini, fim, ja);
   let modelo = prop_('GEMINI_MODEL') || prop_('GEMINI_MODEL_AUTO') || 'gemini-3.5-flash';
   let r = chamaGemini_(modelo, corpoGemini_(videoUrl, prompt, ini, fim, simples), key);
   if (r.code === 404) {
@@ -902,7 +960,7 @@ function norm_(s) {
     .replace(/\[\?\]|\(\s*\d+\s*x\s*\)/g, ' ').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 function palavras_(s, n) {
-  const pare = { e: 1, o: 1, a: 1, de: 1, da: 1, do: 1, que: 1, eu: 1, no: 1, na: 1, os: 1, as: 1, um: 1, uma: 1, ele: 1, ela: 1, se: 1, me: 1, la: 1, ai: 1, oi: 1 };
+  const pare = { ponto: 1, pontos: 1, e: 1, o: 1, a: 1, de: 1, da: 1, do: 1, que: 1, eu: 1, no: 1, na: 1, os: 1, as: 1, um: 1, uma: 1, ele: 1, ela: 1, se: 1, me: 1, la: 1, ai: 1, oi: 1 };
   return norm_(s).split(' ').filter(w => w.length > 1 && !pare[w]).slice(0, n || 60);
 }
 function similaridade_(a, b) {
@@ -914,11 +972,20 @@ function similaridade_(a, b) {
   const inter = ka.filter(w => B[w]).length;
   return inter / (ka.length + kb.length - inter);
 }
+function temLetra_(l) { return palavras_(l).length >= 4; }
+/** Mesmo ponto? Com letra dos dois lados compara a letra; senão compara o nome. */
+function mesmoPonto_(a, b) {
+  if (temLetra_(a.letra) && temLetra_(b.letra)) return similaridade_(a.letra, b.letra) >= 0.6;
+  return !!norm_(a.nome) && norm_(a.nome) === norm_(b.nome);
+}
 function parecidos_(banco, p) {
   return banco.map(b => {
-    const sl = p.letra && b.letra ? similaridade_(p.letra, b.letra) : 0;
+    const ambas = temLetra_(p.letra) && temLetra_(b.letra);
+    const sl = ambas ? similaridade_(p.letra, b.letra) : 0;
     const sn = similaridade_(p.nome, b.nome);
-    return { id: b.id, nome: b.nome, entidade: b.entidade || b.linha, score: Math.round(Math.max(sl, sn * 0.9) * 100) / 100 };
+    // Com as duas letras disponíveis, quem decide é a letra: nome parecido sozinho ("Ponto de Ogum") não basta.
+    const score = ambas ? Math.max(sl, Math.min(sn * 0.9, 0.5)) : sn * 0.9;
+    return { id: b.id, nome: b.nome, entidade: b.entidade || b.linha, score: Math.round(score * 100) / 100 };
   }).filter(x => x.score >= 0.35).sort((a, b) => b.score - a.score).slice(0, 3);
 }
 function normLinha_(s) {

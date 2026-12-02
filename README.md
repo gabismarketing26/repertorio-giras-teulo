@@ -91,6 +91,11 @@ Enquanto `LOGIN_URL` não existir, o app continua usando a senha `EDIT_PIN`.
 - **Vários pontos num vídeo:** cada ponto vira um item separado, com o segundo em que começa. Se o mesmo ponto é cantado de novo, entra uma vez só, com a observação "repete em mm:ss".
 - **Lives e vídeos longos** (mais de 40 min): são analisados em **trechos de 30 minutos**. Cada trecho roda numa execução, e a fila continua sozinha a cada 5 minutos, mostrando "parte 2 de 6". Para economizar a cota grátis, o vídeo é mandado com poucos quadros por segundo e em baixa resolução, já que o que importa é o áudio.
 - **Playlists:** cole o link da playlist e cada vídeo público dela, até 100, vira um envio separado. Isso exige a `YOUTUBE_API_KEY`. Mixes automáticos do YouTube (links `list=RD…`) são ignorados.
+- **Repetidos, para poupar cota:**
+  1. **Antes de chamar o Gemini:** em vídeos de até 15 minutos, o título e a letra da descrição são comparados com o banco e com os títulos de outros envios. Se baterem, o envio vira **Repetido** sem gastar análise. Títulos genéricos como "Ponto de Ogum" nunca são pulados. Quem é editor pode tocar em **Analisar mesmo assim**.
+  2. **Em lives longas:** cada parte recebe a lista dos pontos já achados nas partes anteriores, e o Gemini não transcreve de novo.
+  3. **Na revisão:** pontos que já estão no banco ou em outro envio pendente vêm **desmarcados**, com a etiqueta "Repetido", e não são pesquisados no pontosdeumbanda. Se todos os pontos de um vídeo forem repetidos, o envio inteiro vira **Repetido**.
+  4. **Como se decide se é o mesmo ponto:** quando os dois lados têm letra, quem decide é a letra. O nome sozinho só conta quando falta a letra.
 - **Limite grátis do Gemini:** se o limite estourar no meio, o envio volta para a fila e continua de onde parou, sem perder as partes prontas.
 
 ---
