@@ -15,7 +15,7 @@
  *   GEMINI_API_KEY   obrigatória p/ o identificador (grátis em aistudio.google.com)
  *   YOUTUBE_API_KEY  opcional: descrição, comentários, duração e PLAYLISTS
  *   LOGIN_URL        link do app auxiliar "TEULO Login" (ativa o login com Google)
- *   LOGIN_SECRET     segredo compartilhado com o app de login (gerado por gerarSegredoLogin)
+ *   LOGIN_AUD        preenchida sozinha no 1º login de um administrador (identifica o app de login)
  *   ADMIN_EMAILS     e-mails de administradores, separados por vírgula
  *   EDIT_PIN         senha de edição usada só enquanto o login não estiver ativo
  *   GEMINI_MODEL     opcional (padrão gemini-3.5-flash; se não existir, escolhe outro Flash)
@@ -67,13 +67,6 @@ function setup() {
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'processarFila').forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('processarFila').timeBased().everyMinutes(5).create();
   Logger.log('Pronto.');
-}
-
-/** Rode pelo editor uma vez: cria o segredo do login. Copie o valor mostrado no registro para o app "TEULO Login". */
-function gerarSegredoLogin() {
-  const s = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Utilities.getUuid() + Date.now())).replace(/=+$/, '');
-  PropertiesService.getScriptProperties().setProperty('LOGIN_SECRET', s);
-  Logger.log('Copie este segredo para a propriedade LOGIN_SECRET do projeto TEULO Login:\n' + s);
 }
 
 /** Envios antigos guardavam os pontos dentro da coluna "resultado"; passa para a aba Resultados. */
@@ -224,19 +217,51 @@ function limpa_(s, max) { return String(s == null ? '' : s).trim().slice(0, max 
 
 /* ---------------- Login, papéis e histórico ---------------- */
 
-function loginAtivo_() { return !!(prop_('LOGIN_URL') && prop_('LOGIN_SECRET')); }
-function assina_(payload) {
-  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(payload, prop_('LOGIN_SECRET'))).replace(/=+$/, '');
+function loginAtivo_() { return !!prop_('LOGIN_URL'); }
+/** Segredo das sessões: criado sozinho na 1ª vez e guardado nas propriedades. Ninguém precisa copiá-lo. */
+function segredoSessao_() {
+  let k = prop_('SESSION_SECRET');
+  if (!k) {
+    k = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Utilities.getUuid() + Date.now())).replace(/=+$/, '');
+    PropertiesService.getScriptProperties().setProperty('SESSION_SECRET', k);
+  }
+  return k;
 }
-/** Token = base64(json).assinatura — o app de login gera {e, t:'l', x}; aqui geramos a sessão {e, t:'s', x}. */
+function assina_(payload) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(payload, segredoSessao_())).replace(/=+$/, '');
+}
+/** Sessão = base64({e, t:'s', x}).assinatura */
 function verifica_(tok, tipo) {
   const partes = String(tok || '').split('.');
-  if (partes.length !== 2 || !prop_('LOGIN_SECRET')) return null;
+  if (partes.length !== 2) return null;
   if (assina_(partes[0]) !== partes[1].replace(/=+$/, '')) return null;
   let o = null;
   try { o = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(partes[0])).getDataAsString()); } catch (x) { return null; }
   if (!o || !o.e || o.t !== tipo || !(Number(o.x) > Date.now())) return null;
   return o;
+}
+/**
+ * Confere com o Google o comprovante (ID token) emitido pelo app TEULO Login.
+ * O "aud" do app de login é gravado no 1º login de um administrador; depois só tokens desse app são aceitos.
+ */
+function confereGoogle_(idToken) {
+  if (!/^[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+$/.test(String(idToken || ''))) return null;
+  const r = busca_('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken));
+  if (r.code !== 200) return null;
+  const j = JSON.parse(r.text);
+  const iss = String(j.iss || '');
+  if (iss !== 'accounts.google.com' && iss !== 'https://accounts.google.com') return null;
+  if (!(Number(j.exp) * 1000 > Date.now())) return null;
+  if (String(j.email_verified) !== 'true' || !j.email) return null;
+  const email = String(j.email).toLowerCase();
+  const aud = String(j.aud || '');
+  const esperado = prop_('LOGIN_AUD');
+  if (esperado) { if (aud !== esperado) return null; }
+  else {
+    if (admins_().indexOf(email) < 0) throw new Error('O login está aguardando o primeiro acesso de um administrador.');
+    PropertiesService.getScriptProperties().setProperty('LOGIN_AUD', aud);
+  }
+  return { e: email };
 }
 function admins_() { return prop_('ADMIN_EMAILS').toLowerCase().split(/[\s,;]+/).filter(Boolean); }
 function membroPorEmail_(email) {
@@ -275,10 +300,10 @@ function autor_(m) { return m.email || m.nome || ''; }
 function log_(m, acao, detalhe) {
   try { anexar_('Historico', [{ id: uid_(), quando: agora_(), email: m.email || '', nome: m.nome || '', acao, detalhe: limpa_(detalhe, 400) }]); } catch (x) { }
 }
-/** Recebe o token do app de login e devolve uma sessão de 60 dias. */
+/** Recebe o comprovante do app de login e devolve uma sessão de 60 dias. */
 function entrar(tokenLogin) {
   if (!loginAtivo_()) throw new Error('O login ainda não foi configurado.');
-  const o = verifica_(tokenLogin, 'l');
+  const o = confereGoogle_(tokenLogin);
   if (!o) throw new Error('Login expirado ou inválido. Tente entrar de novo.');
   const email = String(o.e).toLowerCase();
   return comLock_(() => {

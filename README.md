@@ -77,12 +77,14 @@ O login usa um segundo projeto pequeno, o **TEULO Login** (pasta `login/`). Ele 
 Toda alteração fica registrada na aba **Historico** e em *Revisar → Histórico de alterações*: quem, quando e o quê. Os pontos guardam `criado_por` e `atualizado_por`, e os envios guardam o e-mail de quem enviou.
 
 **Configuração (uma vez):**
-1. No projeto principal, rode a função **gerarSegredoLogin** e copie o segredo que aparece no registro de execução.
-2. Crie o projeto **TEULO Login** em script.google.com com `Login.gs` e `appsscript.json` da pasta `login/`. Nas propriedades dele, coloque `APP_URL` (o link do app, terminando em /exec) e `LOGIN_SECRET` (o segredo copiado).
-3. Publique o TEULO Login como **App da Web**, com *Executar como: usuário que acessa* e *Quem pode acessar: qualquer pessoa com Conta do Google*.
-4. No projeto principal, coloque `LOGIN_URL` (o link do TEULO Login) e `ADMIN_EMAILS` (o seu e-mail) e publique uma nova versão.
+1. Crie o projeto **TEULO Login** em script.google.com com `Login.gs` e `appsscript.json` da pasta `login/`. Nas propriedades dele, coloque `APP_URL` (o link do app, terminando em /exec).
+2. Publique o TEULO Login como **App da Web**, com *Executar como: usuário que acessa* e *Quem pode acessar: qualquer pessoa com Conta do Google*.
+3. No projeto principal, coloque `LOGIN_URL` (o link do TEULO Login) e `ADMIN_EMAILS` (o seu e-mail) e publique uma nova versão.
+4. **O primeiro login tem que ser de um administrador.** Esse primeiro acesso registra qual é o app de login da casa (`LOGIN_AUD`). A partir daí, os outros membros conseguem entrar.
 
-Enquanto `LOGIN_URL` e `LOGIN_SECRET` não existirem, o app continua usando a senha `EDIT_PIN`.
+Não existe segredo para copiar entre os projetos. O app de login entrega um comprovante assinado pelo Google, e o app principal confere esse comprovante direto com o Google. As sessões são assinadas com uma chave que o app cria sozinho.
+
+Enquanto `LOGIN_URL` não existir, o app continua usando a senha `EDIT_PIN`.
 
 ## Vídeos com vários pontos, lives e playlists
 
