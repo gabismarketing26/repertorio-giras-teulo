@@ -23,6 +23,8 @@
  *   AUTO_APROVAR     padrão: ligado. Pontos novos com confiança >= AUTO_MIN entram direto no banco como "A conferir".
  *                    Use "nao" para revisar tudo manualmente.
  *   AUTO_MIN         confiança mínima para entrar sozinho (padrão 0.6)
+ *   GOOGLE_CLIENT_ID ID do cliente OAuth (botão “Entrar com Google” do app no GitHub Pages)
+ *   PAPEL_PADRAO     papel de quem entra com Google: "editor" (padrão) ou "membro" (só envia links)
  *   PDU_LETRAS       "sim" só com autorização do pontosdeumbanda.com.br
  */
 
@@ -52,6 +54,28 @@ function doGet() {
   return HtmlService.createHtmlOutputFromFile('Index')
     .setTitle('Repertório das Giras')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/**
+ * API para o app hospedado fora do Google (GitHub Pages). O navegador chama por fetch, sem cookies,
+ * então não sofre o erro de várias contas Google logadas (/u/1/).
+ * Corpo: {"fn": "getData", "a": [...]}  Resposta: {"r": ...} ou {"err": "mensagem"}
+ */
+function api_() {
+  return { getData, entrar, setNome, setPapel, checkPin, savePonto, deletePonto, saveGira, deleteGira,
+    saveRepertorio, enviarLinks, getEnvio, processarEnvio, descartarEnvio, aprovarEnvio, removerEnvios, buscarExterno };
+}
+function doPost(e) {
+  let out;
+  try {
+    const b = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    const f = Object.prototype.hasOwnProperty.call(api_(), b.fn) ? api_()[b.fn] : null;
+    if (!f) throw new Error('Função desconhecida.');
+    out = { r: f.apply(null, Array.isArray(b.a) ? b.a : []) };
+  } catch (err) {
+    out = { err: String(err && err.message || err) };
+  }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
 
 /* ---------------- Instalação ---------------- */
@@ -219,7 +243,7 @@ function limpa_(s, max) { return String(s == null ? '' : s).trim().slice(0, max 
 
 /* ---------------- Login, papéis e histórico ---------------- */
 
-function loginAtivo_() { return !!prop_('LOGIN_URL'); }
+function loginAtivo_() { return !!(prop_('LOGIN_URL') || prop_('GOOGLE_CLIENT_ID')); }
 /** Segredo das sessões: criado sozinho na 1ª vez e guardado nas propriedades. Ninguém precisa copiá-lo. */
 function segredoSessao_() {
   let k = prop_('SESSION_SECRET');
@@ -257,6 +281,7 @@ function confereGoogle_(idToken) {
   if (String(j.email_verified) !== 'true' || !j.email) return null;
   const email = String(j.email).toLowerCase();
   const aud = String(j.aud || '');
+  if (prop_('GOOGLE_CLIENT_ID') && aud === prop_('GOOGLE_CLIENT_ID')) return { e: email };
   const esperado = prop_('LOGIN_AUD');
   if (esperado) { if (aud !== esperado) return null; }
   else {
@@ -266,7 +291,20 @@ function confereGoogle_(idToken) {
   return { e: email };
 }
 function admins_() { return prop_('ADMIN_EMAILS').toLowerCase().split(/[\s,;]+/).filter(Boolean); }
+/** Papel de quem entra pela 1ª vez com Google. Padrão: editor (monta giras e envia pontos). */
+function papelPadrao_() { const p = prop_('PAPEL_PADRAO'); return PAPEIS.indexOf(p) >= 0 && p !== 'admin' ? p : 'editor'; }
+/** Uma vez só: quem já tinha entrado como membro passa a editor. */
+function liberaMembros_() {
+  const P = PropertiesService.getScriptProperties();
+  if (P.getProperty('MEMBROS_LIBERADOS') || papelPadrao_() !== 'editor') return;
+  P.setProperty('MEMBROS_LIBERADOS', agora_());
+  const L = ler_('Membros');
+  let n = 0;
+  L.forEach(m => { if (m.papel === 'membro') { m.papel = 'editor'; n++; } });
+  if (n) reescrever_('Membros', L);
+}
 function membroPorEmail_(email) {
+  liberaMembros_();
   email = String(email || '').toLowerCase();
   const m = ler_('Membros').find(x => x.email.toLowerCase() === email);
   if (m && admins_().indexOf(email) >= 0) m.papel = 'admin';
@@ -311,7 +349,7 @@ function entrar(tokenLogin) {
   return comLock_(() => {
     let m = membroPorEmail_(email);
     const novo = !m;
-    if (!m) m = { email, nome: email.split('@')[0], papel: admins_().indexOf(email) >= 0 ? 'admin' : 'membro', criado_em: agora_() };
+    if (!m) m = { email, nome: email.split('@')[0], papel: admins_().indexOf(email) >= 0 ? 'admin' : papelPadrao_(), criado_em: agora_() };
     m.ultimo_acesso = agora_();
     upsert_('Membros', m);
     if (novo) log_(m, 'entrou pela 1ª vez', email);
@@ -358,7 +396,7 @@ function getData_(me) {
   const out = {
     pontos: ler_('Pontos'), giras: ler_('Giras'), rep: ler_('Repertorio'), envios, linhas: LINHAS,
     me: me ? { email: me.email, nome: me.nome, papel: me.papel } : null,
-    cfg: { login: loginAtivo_(), loginUrl: prop_('LOGIN_URL'), gemini: !!prop_('GEMINI_API_KEY'), youtube: !!prop_('YOUTUBE_API_KEY'), pin: !!prop_('EDIT_PIN'), pduLetras: prop_('PDU_LETRAS') === 'sim' }
+    cfg: { login: loginAtivo_(), loginUrl: prop_('LOGIN_URL'), clientId: prop_('GOOGLE_CLIENT_ID'), gemini: !!prop_('GEMINI_API_KEY'), youtube: !!prop_('YOUTUBE_API_KEY'), pin: !!prop_('EDIT_PIN'), pduLetras: prop_('PDU_LETRAS') === 'sim' }
   };
   if (ed || (!loginAtivo_())) out.historico = ler_('Historico').slice(-80).reverse();
   if (me && me.papel === 'admin') out.membros = ler_('Membros').map(x => Object.assign(x, { papel: admins_().indexOf(x.email.toLowerCase()) >= 0 ? 'admin' : x.papel, fixo: admins_().indexOf(x.email.toLowerCase()) >= 0 }));
@@ -660,6 +698,7 @@ function processar_(e, prazo) {
   } catch (err) {
     const msg = String(err && err.message || err);
     if (/limite gratuito/i.test(msg)) { e.status = 'novo'; e.progresso = 'Aguardando o limite gratuito do Gemini liberar'; }
+    else if (temporario_(msg)) { e.status = 'novo'; e.progresso = 'Gemini ocupado: tenta de novo sozinho em alguns minutos'; }
     else { e.status = 'erro'; e.progresso = ''; }
     e.erro = msg.slice(0, 500);
     if (st) e.resultado = JSON.stringify(st);
@@ -786,12 +825,16 @@ function tituloLimpo_(t) {
     .replace(/\s+/g, ' ').trim();
 }
 /** Gatilho a cada 5 min: processa envios pendentes e continua vídeos longos. */
+/** Erros passageiros do Gemini (servidor cheio): voltam para a fila em vez de parar. */
+function temporario_(msg) { return /Gemini ocupado|Gemini \((500|503|504)\)|high demand|overloaded|try again later/i.test(String(msg || '')); }
 function processarFila() {
   const prazo = Date.now() + 4 * 60e3;
-  const fila = ler_('Envios').filter(e => e.status === 'novo' || (e.status === 'processando' && minutosDesde_(e.atualizado_em) > 8));
+  const fila = ler_('Envios').filter(e => e.status === 'novo' || (e.status === 'processando' && minutosDesde_(e.atualizado_em) > 8) ||
+    (e.status === 'erro' && temporario_(e.erro) && minutosDesde_(e.atualizado_em) > 10));
   for (const e of fila) {
     if (Date.now() > prazo - 60e3) break;
     if (/limite gratuito/i.test(e.progresso || '') && minutosDesde_(e.atualizado_em) < 30) continue;
+    if (/Gemini ocupado/i.test(e.progresso || '') && minutosDesde_(e.atualizado_em) < 10) continue;
     processar_(e, prazo);
   }
 }
@@ -1001,6 +1044,7 @@ function gemini_(videoUrl, meta, obs, ini, fim, ja) {
     r = chamaGemini_(modelo, corpoGemini_(videoUrl, prompt, null, null, true), key);
   }
   if (r.code === 429) throw new Error('Limite gratuito do Gemini atingido. A fila tenta de novo sozinha mais tarde.');
+  if (r.code === 500 || r.code === 503 || r.code === 504) throw new Error('Gemini ocupado no momento (' + r.code + '). A fila tenta de novo sozinha em alguns minutos.');
   if (r.code !== 200) {
     let msg = r.text.slice(0, 300);
     try { msg = JSON.parse(r.text).error.message; } catch (x) { }

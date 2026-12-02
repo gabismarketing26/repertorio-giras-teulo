@@ -106,13 +106,22 @@ Enquanto `LOGIN_URL` não existir, o app continua usando a senha `EDIT_PIN`.
 
 ---
 
+## Endereço do app
+
+**https://gabismarketing26.github.io/repertorio-giras-teulo/**
+
+O app fica no GitHub Pages (pasta `docs/`) e conversa com o Apps Script pela API (`doPost`). Assim ele abre mesmo em navegadores com várias contas Google logadas. O link antigo do `script.google.com` continua funcionando, mas falha quando a pessoa tem mais de uma conta Google no navegador.
+
+O login usa o botão “Entrar com Google” (Google Identity Services). O ID do cliente OAuth fica na propriedade `GOOGLE_CLIENT_ID` (projeto do Google Cloud “TEULO Repertorio”, origem autorizada `https://gabismarketing26.github.io`). Para atualizar o site, gere `docs/index.html` a partir de `Index.html` (com `window.TEULO_API` apontando para a URL `/exec`).
+
 ## Como a casa usa
 
 - **Giras:** calendário no topo e pontos em ordem (abertura → chamada → entidades → mãe de santo por último → encerramento). Toque num ponto para ver a letra, ou no ▶ para ouvir o vídeo dentro do app, já no segundo em que o ponto começa. O **Modo gira** abre em tela cheia e passa de ponto em ponto deslizando o dedo para o lado.
 - **Montar a gira (editores):** toque em **Editar fluxo** e segure o ⠿ para arrastar os pontos, inclusive de um momento para outro. **+ Do banco** (ou o botão de cada momento) abre a busca no banco com filtro por linha e entidade, prévia da letra e do áudio, e permite marcar vários pontos de uma vez. A gira só usa pontos do banco; pontos novos entram pela aba **Enviar**. Tudo é salvo na hora.
 - **Banco:** busca por nome, entidade ou trecho da letra. Os pontos aparecem agrupados por linha (Exu, Pombagira, Caboclos, orixás…); ao tocar numa linha aparecem as entidades dela para filtrar. Também dá para ordenar de A a Z ou pelos mais recentes. O filtro **A conferir** mostra os pontos que entraram sozinhos, com os botões “Está certo”, “Corrigir” e “Tirar do banco”.
 - **Enviar:** qualquer membro cola links do YouTube, um ou vários. O app lê a descrição e os comentários, ouve o vídeo com o Gemini, separa cada ponto, escreve a letra, identifica a entidade, pula repetidos e coloca no banco sozinho quando tem certeza.
-- **Fila:** mostra o que está chegando ao banco (para revisar, na fila, com erro, repetidos). Quem enviou pode tirar o próprio envio da fila com ✕; editores tiram qualquer um e podem limpar de uma vez os com erro ou repetidos.
+- **Fila:** mostra o que está chegando ao banco (para revisar, na fila, com erro, repetidos). Quem enviou pode tirar o próprio envio da fila no botão “Remover”; editores tiram qualquer um e podem limpar de uma vez os com erro ou repetidos. Se o Gemini estiver ocupado (erro 503), o envio volta sozinho para a fila e é tentado de novo em alguns minutos.
+- **Quem pode o quê:** todo mundo que entra com Google já monta e organiza giras, edita pontos e envia links (papel “Editor”). Um administrador pode limitar alguém a “Só envia links” na tela da conta. Para voltar ao modo antigo (novos logins só enviam), crie a propriedade `PAPEL_PADRAO` = `membro`.
 - **Conta** (botão no topo): nome, sair e, para administradores, os papéis dos membros e o histórico de alterações.
 - O app guarda uma cópia no celular: abre na hora e atualiza em segundo plano.
 

@@ -121,8 +121,8 @@ input[type=checkbox]{width:22px;height:22px}
 .bd i.w{color:var(--warn)}
 .tag{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700;border-radius:999px;padding:2px 9px;background:var(--card);color:var(--mut);white-space:nowrap}
 .tag.novo,.tag.processando{color:var(--warn)}.tag.revisar{color:var(--acc)}.tag.concluido{color:var(--ok)}.tag.erro{color:var(--acc)}.tag.duplicado{color:var(--mut)}
-.rmx{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--mut);font-size:15px}
-.rmx.arm{width:auto;padding:0 10px;color:#fff;background:var(--acc);border-color:var(--acc);font-weight:700;font-size:13px}
+.rmx{min-height:36px;padding:0 11px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--acc);font-weight:700;font-size:14px}
+.rmx.arm{color:#fff;background:var(--acc);border-color:var(--acc);font-weight:700;font-size:13px}
 .ea{display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
 .pc.rep{border-style:dashed}
 dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:min(680px,100%);max-width:100%;max-height:94vh;margin:auto auto 0;border-radius:20px 20px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.25)}
@@ -230,6 +230,10 @@ dialog.full .db{flex:1;max-height:none}
   <div class="acts"><button class="btn del" type="button" id="cSair">Sair</button><span style="flex:1"></span><button class="btn pri">Salvar nome</button></div></form>
   <div id="cAdm"></div></div></dialog>
 
+<dialog id="dLogin"><div class="dh"><small>Entrar</small><button class="x" type="button" data-close aria-label="Fechar">×</button></div>
+ <div class="db"><p>Entre com sua conta Google para montar giras, editar pontos e enviar links. Ver as giras e o banco não precisa de login.</p>
+  <div id="gBtn" style="min-height:48px;display:grid;place-items:center;margin:14px 0"></div><p class="muted" id="gSt"></p></div></dialog>
+
 <dialog id="dPin"><div class="dh"><small>Modo editor</small><button class="x" type="button" data-close aria-label="Fechar">×</button></div>
  <form class="db" id="fPin"><p class="muted">Digite a senha de edição da casa para montar giras, editar pontos e aprovar envios.</p>
   <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" required>
@@ -244,7 +248,10 @@ const upg=el=>{const n=document.createElement(el.tagName==='X-TA'?'textarea':'if
 new MutationObserver(()=>{for(const el of document.querySelectorAll('x-ta,x-if'))upg(el)}).observe(document.body,{childList:true,subtree:true});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const run=(fn,...a)=>new Promise((ok,ko)=>google.script.run.withSuccessHandler(ok).withFailureHandler(ko)[fn](...a));
+const API=window.TEULO_API||'';
+const run=(fn,...a)=>API?fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,a})}).then(r=>{if(!r.ok)throw new Error('Sem conexão com o servidor ('+r.status+').');return r.json()}).then(j=>{if(j.err)throw new Error(j.err);return j.r})
+  :new Promise((ok,ko)=>google.script.run.withSuccessHandler(ok).withFailureHandler(ko)[fn](...a));
+const hist={push(t){try{if(API)history.pushState({t},'','#'+t);else google.script.history.push({t},{},t)}catch(e){}}};
 const ls={get(k){try{return localStorage.getItem(k)||''}catch(e){return ''}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const SECS=[['ab','Abertura'],['ch','Chamada e saudação'],['en','Entidades'],['ms','Entidades da mãe de santo'],['fe','Encerramento']];
 const SECC={ab:'Abertura',ch:'Chamada',en:'Entidades',ms:'Mãe de santo',fe:'Encerramento'};
@@ -269,8 +276,8 @@ const hoje=(()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMon
 const isEd=()=>!!D&&(D.cfg.login?!!(D.me&&(D.me.papel==='editor'||D.me.papel==='admin')):(!D.cfg.pin||!!PIN));
 const isAdm=()=>!!(D&&D.me&&D.me.papel==='admin');
 const C=()=>D?(D.cfg.login?SESS:PIN):(SESS||PIN);
-const PAPN={membro:'Membro',editor:'Editor',admin:'Administrador'};
-function irLogin(){if(!D||!D.cfg.loginUrl)return;const a=document.createElement('a');a.href=D.cfg.loginUrl;a.target='_top';a.rel='noopener';document.body.appendChild(a);a.click();a.remove()}
+const PAPN={membro:'Só envia links',editor:'Editor',admin:'Administrador'};
+function irLogin(){if(!D)return;if(API&&D.cfg.clientId){abreLogin();return}if(!D.cfg.loginUrl)return;const a=document.createElement('a');a.href=D.cfg.loginUrl;a.target='_top';a.rel='noopener';document.body.appendChild(a);a.click();a.remove()}
 const ytLink=(p)=>p.youtube?p.youtube+(+p.inicio?'&t='+(+p.inicio)+'s':''):'';
 const letrasLink=(txt)=>{const l=(String(txt||'').split('\n').find(l=>l.trim()&&!/\[\?\]/.test(l))||'').replace(/\(\s*\d+\s*x\s*\)/gi,'').trim().split(/\s+/).slice(0,7).join(' ');return 'https:\/\/www.google.com/search?q='+encodeURIComponent('site:letras.mus.br "'+l+'"')};
 const pduLink=(txt)=>'https:\/\/www.google.com/search?q='+encodeURIComponent('site:pontosdeumbanda.com.br '+String(txt||'').slice(0,80));
@@ -300,7 +307,7 @@ function render(){
   $('#bEd').classList.toggle('on',isEd());$('#bEd').textContent=D.cfg.login?(D.me?(D.me.nome||'Conta')+' ▾':'Entrar com Google'):(isEd()?'Editor ✓':'Editor');
   ({giras:vGiras,banco:vBanco,enviar:vEnviar,fila:vFila})[tab]();
 }
-function irTab(t,sem){if(!VIEWS.includes(t))return;tab=t;edit=false;render();scrollTo(0,0);if(!sem)try{google.script.history.push({t},{},t)}catch(e){}}
+function irTab(t,sem){if(!VIEWS.includes(t))return;tab=t;edit=false;render();scrollTo(0,0);if(!sem)hist.push(t)}
 
 /* Fluxo salvo na hora na tela e enviado em fila para o servidor */
 let filaSave=Promise.resolve();
@@ -494,7 +501,7 @@ function itemEnv(e,ctx){
   if(e.status==='duplicado'&&!e.n&&isEd())bt+=`<button class="btn sm" type="button" data-a="forcar" data-id="${esc(e.id)}">Analisar mesmo assim</button>`;
   if(abre)bt+=`<button class="btn sm pri" type="button" data-a="abrirEnv" data-id="${esc(e.id)}">Revisar</button>`;
   if(ctx!=='fila'||e.status==='concluido')bt=`<span class="tag ${esc(e.status)}">${esc(STN[e.status]||e.status)}</span>`+bt;
-  if(podeRm(e)&&e.status!=='concluido'&&e.status!=='descartado')bt+=`<button class="rmx" type="button" data-a="rmEnv" data-id="${esc(e.id)}" aria-label="Tirar da fila" title="Tirar da fila">✕</button>`;
+  if(podeRm(e)&&e.status!=='concluido'&&e.status!=='descartado')bt+=`<button class="rmx" type="button" data-a="rmEnv" data-id="${esc(e.id)}" title="Tirar da fila">Remover</button>`;
   return `<li class="item">${abre?`<button class="t" type="button" data-a="abrirEnv" data-id="${esc(e.id)}">${info}</button>`:`<div>${info}</div>`}<span class="ea">${bt}</span></li>`}
 function vEnviar(){
   const precisaLogin=D.cfg.login&&!D.me;
@@ -533,7 +540,7 @@ async function processar(ids,forcar){
       if(el)el.textContent=`Vídeo ${k+1} de ${lote.length}${ev0&&ev0.progresso&&ev0.progresso!=='Na fila'?' · '+ev0.progresso:''}… pode levar alguns minutos. Se fechar o app, a fila continua sozinha.`;
       try{await act('processarEnvio',lote[k],C(),!!forcar&&t===0)}catch(e){break}
       const ev=D.envios.find(x=>x.id===lote[k]);
-      if(!ev||ev.status!=='novo'||/limite/i.test(ev.progresso||''))break;
+      if(!ev||ev.status!=='novo'||/limite|ocupado/i.test(ev.progresso||''))break;
     }
   }
   const e2=$('#eSt');if(e2)e2.textContent=ids.length>lote.length?`Os outros ${ids.length-lote.length} vídeos seguem na fila automática (um a cada poucos minutos).`:'';
@@ -543,7 +550,7 @@ async function processar(ids,forcar){
 }
 function contaAdm(){
   let h='';
-  if(isAdm()&&D.membros){h+=`<h3 style="margin:22px 0 4px;font-size:18px">Membros</h3><p class="muted">Editores montam giras, editam pontos e aprovam envios.</p><ul>${D.membros.map(m=>`<li class="item"><div><b>${esc(m.nome)}</b><span class="muted">${esc(m.email)}${m.ultimo_acesso?' · '+esc(fd(String(m.ultimo_acesso).slice(0,10),{day:'2-digit',month:'short'})):''}</span></div><select data-papel="${esc(m.email)}" ${m.fixo?'disabled':''} aria-label="Papel de ${esc(m.nome)}" style="width:auto">${['membro','editor','admin'].map(pp=>`<option value="${pp}" ${pp===m.papel?'selected':''}>${PAPN[pp]}</option>`).join('')}</select></li>`).join('')}</ul>`}
+  if(isAdm()&&D.membros){h+=`<h3 style="margin:22px 0 4px;font-size:18px">Membros</h3><p class="muted">Quem entra com Google já pode montar giras, editar pontos e enviar links. Use “Só envia links” para limitar alguém.</p><ul>${D.membros.map(m=>`<li class="item"><div><b>${esc(m.nome)}</b><span class="muted">${esc(m.email)}${m.ultimo_acesso?' · '+esc(fd(String(m.ultimo_acesso).slice(0,10),{day:'2-digit',month:'short'})):''}</span></div><select data-papel="${esc(m.email)}" ${m.fixo?'disabled':''} aria-label="Papel de ${esc(m.nome)}" style="width:auto">${['membro','editor','admin'].map(pp=>`<option value="${pp}" ${pp===m.papel?'selected':''}>${PAPN[pp]}</option>`).join('')}</select></li>`).join('')}</ul>`}
   if(D.historico&&D.historico.length){h+=`<details style="margin-top:18px"><summary><b>Histórico de alterações</b></summary><ul>${D.historico.map(x=>`<li class="item" style="grid-template-columns:1fr"><div><b>${esc(x.nome||x.email||'—')}</b> <span class="muted">${esc(x.acao)}</span><div class="muted">${esc(x.detalhe)}</div><span class="muted">${esc(String(x.quando).replace('T',' ').slice(0,16))}</span></div></li>`).join('')}</ul></details>`}
   $('#cAdm').innerHTML=h;
 }
@@ -609,6 +616,15 @@ $('#bEd').onclick=()=>{if(D&&D.cfg.login){if(D.me){$('#cInfo').textContent=D.me.
 $('#fConta').onsubmit=async e=>{e.preventDefault();try{await act('setNome',C(),$('#cNome').value);toast('Nome salvo.')}catch(x){}};
 $('#cSair').onclick=()=>{SESS='';ls.set('sess','');if(D)D.me=null;edit=false;$('#dConta').close();run('getData','').then(d=>setData(d));toast('Você saiu.')};
 
+/* ---------- Login com o botão do Google (app fora do script.google.com) ---------- */
+let gisP=null;
+function gis(){if(gisP)return gisP;gisP=new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='https:\/\/accounts.google.com/gsi/client';sc.async=true;sc.onload=ok;sc.onerror=()=>{gisP=null;ko(new Error('Não foi possível carregar o login do Google.'))};document.head.appendChild(sc)});return gisP}
+async function abreLogin(){$('#gSt').textContent='';$('#gBtn').innerHTML='<span class="muted">Carregando…</span>';$('#dLogin').showModal();
+  try{await gis();google.accounts.id.initialize({client_id:D.cfg.clientId,callback:r=>entraGoogle(r.credential),ux_mode:'popup',auto_select:false});
+    $('#gBtn').innerHTML='';google.accounts.id.renderButton($('#gBtn'),{theme:'filled_blue',size:'large',shape:'pill',text:'signin_with',locale:'pt-BR',width:260})}
+  catch(e){$('#gBtn').innerHTML='';$('#gSt').textContent=e.message}}
+async function entraGoogle(cred){$('#gSt').textContent='Entrando…';try{const r=await act('entrar',cred);SESS=r.sess;ls.set('sess',SESS);$('#dLogin').close();toast('Bem-vindo(a), '+r.me.nome+'!')}catch(e){$('#gSt').textContent=e.message||String(e)}}
+
 /* ---------- Eventos ---------- */
 document.addEventListener('click',async e=>{
   const c=e.target.closest('[data-close]');if(c){c.closest('dialog').close();return}
@@ -637,7 +653,7 @@ document.addEventListener('click',async e=>{
   if(a==='proc'){b.disabled=true;b.textContent='Analisando…';await processar([b.dataset.id]).catch(()=>{})}
   if(a==='abrirEnv')abrirEnv(b.dataset.id);
   if(a==='forcar'){b.disabled=true;await processar([b.dataset.id],true).catch(()=>{})}
-  if(a==='rmEnv'){if(!b.dataset.arm){b.dataset.arm=1;b.classList.add('arm');b.textContent='Tirar?';setTimeout(()=>{if(b.isConnected){delete b.dataset.arm;b.classList.remove('arm');b.textContent='✕'}},3500);return}b.disabled=true;rmEnv([b.dataset.id])}
+  if(a==='rmEnv'){if(!b.dataset.arm){b.dataset.arm=1;b.classList.add('arm');b.textContent='Confirmar';setTimeout(()=>{if(b.isConnected){delete b.dataset.arm;b.classList.remove('arm');b.textContent='Remover'}},3500);return}b.disabled=true;rmEnv([b.dataset.id])}
   if(a==='limpar'){if(!b.dataset.arm){b.dataset.arm=1;b.textContent='Toque de novo para confirmar';return}rmEnv(D.envios.filter(e=>e.status==='erro'||(e.status==='duplicado'&&!e.n)).map(e=>e.id))}
   if(a==='pin'){$('#pin').value='';$('#dPin').showModal()}
   if(a==='login')irLogin();
@@ -653,10 +669,12 @@ document.addEventListener('submit',async e=>{if(e.target.id!=='fE')return;e.prev
 document.addEventListener('change',e=>{const sel=e.target.closest('[data-papel]');if(sel)act('setPapel',C(),sel.dataset.papel,sel.value).then(()=>toast('Papel atualizado.')).catch(()=>{})});
 for(const d of $$('dialog'))d.addEventListener('click',e=>{if(e.target===d)d.close()});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&D&&Date.now()-carregado>60e3&&!pend&&!drag&&!$$('dialog[open]').length)recarrega()});
-try{google.script.history.setChangeHandler(ev=>{const t=(ev.state&&ev.state.t)||(ev.location&&ev.location.hash);if(!VIEWS.includes(t))return;for(const d of $$('dialog[open]'))d.close();irTab(t,true)})}catch(x){}
+if(API)addEventListener('popstate',ev=>{const t=(ev.state&&ev.state.t)||location.hash.slice(1);if(!VIEWS.includes(t))return;for(const d of $$('dialog[open]'))d.close();irTab(t,true)});
+else try{google.script.history.setChangeHandler(ev=>{const t=(ev.state&&ev.state.t)||(ev.location&&ev.location.hash);if(!VIEWS.includes(t))return;for(const d of $$('dialog[open]'))d.close();irTab(t,true)})}catch(x){}
 
 try{const c=JSON.parse(localStorage.getItem('cache')||'null');if(c&&c.pontos&&c.cfg){setData(c,true);st('Atualizando…')}}catch(x){}
 run('getData',C()).then(d=>{st('');if(!pend)setData(d);
+  if(API){const h=location.hash.slice(1);if(VIEWS.includes(h)&&h!==tab)irTab(h,true);return}
   try{google.script.url.getLocation(loc=>{const h=loc&&loc.hash;if(VIEWS.includes(h)&&h!==tab)irTab(h,true);const t=loc&&loc.parameter&&loc.parameter.login;if(!t||!D.cfg.login)return;
     act('entrar',t).then(r=>{SESS=r.sess;ls.set('sess',SESS);toast('Bem-vindo(a), '+r.me.nome+'!');try{google.script.history.replace({t:tab},{},tab)}catch(x){}}).catch(()=>{})})}catch(x){}
 }).catch(e=>{st('');if(!D)$('#v').innerHTML=`<p class="warn">Não foi possível carregar: ${esc(e.message||e)}</p>`;else toast('Sem conexão: mostrando a última versão salva.')});
