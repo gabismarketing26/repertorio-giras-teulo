@@ -192,8 +192,8 @@ const fd=(s,o)=>D0(s).toLocaleDateString('pt-BR',o).replace('.','');
 const hoje=(()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`})();
 const isEd=()=>D&&(!D.cfg.pin||!!PIN);
 const ytLink=(p)=>p.youtube?p.youtube+(+p.inicio?'&t='+(+p.inicio)+'s':''):'';
-const letrasLink=(txt)=>{const l=(String(txt||'').split('\n').find(l=>l.trim()&&!/\[\?\]/.test(l))||'').replace(/\(\s*\d+\s*x\s*\)/gi,'').trim().split(/\s+/).slice(0,7).join(' ');return 'https://www.google.com/search?q='+encodeURIComponent('site:letras.mus.br "'+l+'"')};
-const pduLink=(txt)=>'https://www.google.com/search?q='+encodeURIComponent('site:pontosdeumbanda.com.br '+String(txt||'').slice(0,80));
+const letrasLink=(txt)=>{const l=(String(txt||'').split('\n').find(l=>l.trim()&&!/\[\?\]/.test(l))||'').replace(/\(\s*\d+\s*x\s*\)/gi,'').trim().split(/\s+/).slice(0,7).join(' ');return 'https:\/\/www.google.com/search?q='+encodeURIComponent('site:letras.mus.br "'+l+'"')};
+const pduLink=(txt)=>'https:\/\/www.google.com/search?q='+encodeURIComponent('site:pontosdeumbanda.com.br '+String(txt||'').slice(0,80));
 
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',4200)}
 function st(m){$('#st').textContent=m||''}
@@ -242,7 +242,7 @@ function moveRep(i,d){const L=plain(cur),j=i+d;if(!L[j]||L[j].secao!==L[i].secao
 
 /* ---------- Letra / player ---------- */
 function openLy(list,i,play){lyL=list;showLy(i,play);if(!$('#dLy').open)$('#dLy').showModal()}
-function player(p,auto){const v=vidOf(p.youtube);return v?`<div class="pl"><x-if src="https://www.youtube-nocookie.com/embed/${v}?start=${+p.inicio||0}&playsinline=1&rel=0${auto?'&autoplay=1':''}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="Vídeo do ponto"></x-if></div>`:''}
+function player(p,auto){const v=vidOf(p.youtube);return v?`<div class="pl"><x-if src="https:\/\/www.youtube-nocookie.com/embed/${v}?start=${+p.inicio||0}&playsinline=1&rel=0${auto?'&autoplay=1':''}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="Vídeo do ponto"></x-if></div>`:''}
 function showLy(i,play){
   lyI=Math.max(0,Math.min(i,lyL.length-1));const it=lyL[lyI],p=it.p,r=it.r;
   $('#lyPos').textContent=r?`${lyI+1} de ${lyL.length} · ${SECN[r.secao]}`:`Banco · ${lyI+1} de ${lyL.length}`;
@@ -251,9 +251,9 @@ function showLy(i,play){
   if(p){
     if(p.youtube)h+=play?player(p,true):`<div class="links"><button class="btn" type="button" data-a="tocar">▶ Ouvir aqui${+p.inicio?' (de '+fmtT(p.inicio)+')':''}</button></div><div id="plA"></div>`;
     h+=p.letra?`<div class="lyt" style="--fs:${fs}px">${esc(p.letra)}</div>`:`<div class="lyt none">Letra ainda não cadastrada.</div>`;
-    h+=`<div class="links">${p.youtube?`<a class="btn sm" href="${esc(ytLink(p))}" target="_blank" rel="noopener">Abrir no YouTube</a>`:`<a class="btn sm" href="https://www.youtube.com/results?search_query=${encodeURIComponent('ponto de umbanda '+p.nome)}" target="_blank" rel="noopener">Buscar vídeo</a>`}
+    h+=`<div class="links">${p.youtube?`<a class="btn sm" href="${esc(ytLink(p))}" target="_blank" rel="noopener">Abrir no YouTube</a>`:`<a class="btn sm" href="https:\/\/www.youtube.com/results?search_query=${encodeURIComponent('ponto de umbanda '+p.nome)}" target="_blank" rel="noopener">Buscar vídeo</a>`}
       <a class="btn sm" href="${esc(letrasLink(p.letra||p.nome))}" target="_blank" rel="noopener">Conferir no Letras</a>
-      ${/^https:\/\//.test(p.link_fonte)?`<a class="btn sm" href="${esc(p.link_fonte)}" target="_blank" rel="noopener">Fonte</a>`:''}</div>`;
+      ${String(p.link_fonte||'').startsWith('https:')?`<a class="btn sm" href="${esc(p.link_fonte)}" target="_blank" rel="noopener">Fonte</a>`:''}</div>`;
     if(p.fonte_letra||p.enviado_por)h+=`<p class="muted">${p.fonte_letra?'Letra: '+esc(p.fonte_letra)+'. ':''}${p.enviado_por?'Enviado por '+esc(p.enviado_por)+'.':''}</p>`;
     if(isEd())h+=`<div class="card"><b>Adicionar a uma gira</b><div class="grid2" style="margin-top:8px"><select id="agG">${sorted().map(g=>`<option value="${esc(g.id)}" ${g.id===cur?'selected':''}>${esc(fd(g.data,{day:'2-digit',month:'short'}))} · ${esc(g.titulo)}</option>`).join('')}</select><select id="agS">${SECS.map(([k,n])=>`<option value="${k}" ${k==='en'?'selected':''}>${esc(n)}</option>`).join('')}</select></div><div class="acts"><button class="btn" type="button" data-a="addGira">Adicionar</button></div></div>`;
   } else h+=`<div class="lyt none">Ponto a definir.${isEd()?' Escolha um ponto do banco para este momento.':''}</div>`;
@@ -291,7 +291,7 @@ function vEnviar(){
   const L=D.envios.slice(0,30);
   $('#v').innerHTML=`<h2>Enviar links do YouTube</h2><p class="sub">Cole links de vídeos com pontos. A ferramenta ouve o vídeo, separa cada ponto, escreve a letra e identifica a entidade. Depois alguém da curimba revisa e o ponto entra no banco.</p>
   ${D.cfg.gemini?'':'<p class="warn">O identificador ainda não foi configurado (falta a chave do Gemini). Os links ficam guardados na fila mesmo assim.</p>'}
-  <form class="card" id="fE"><label class="f">Links (um por linha)<x-ta id="eL" rows="4" placeholder="https://youtu.be/…" required></x-ta></label>
+  <form class="card" id="fE"><label class="f">Links (um por linha)<x-ta id="eL" rows="4" placeholder="https:\/\/youtu.be/…" required></x-ta></label>
   <div class="grid2"><label class="f">Seu nome<input id="eN" value="${esc(ls.get('nome'))}" autocomplete="name" required></label><label class="f">Observação (opcional)<input id="eO" placeholder="Ex.: ponto do Sr. Tranca Ruas da casa"></label></div>
   <div class="acts"><button class="btn pri" id="eS">Enviar</button></div><p id="eSt" class="muted" aria-live="polite"></p></form>
   <h3 style="margin:22px 0 4px">Envios recentes</h3>
