@@ -35,7 +35,8 @@ const COLS = {
   Envios: ['id', 'url', 'video_id', 'titulo_video', 'enviado_por', 'obs', 'criado_em', 'status', 'resultado', 'erro', 'atualizado_em', 'email', 'progresso', 'duracao'],
   Resultados: ['id', 'envio_id', 'ordem', 'json'],
   Membros: ['email', 'nome', 'papel', 'criado_em', 'ultimo_acesso'],
-  Historico: ['id', 'quando', 'email', 'nome', 'acao', 'detalhe']
+  Historico: ['id', 'quando', 'email', 'nome', 'acao', 'detalhe'],
+  Versoes: ['id', 'gira_id', 'quando', 'email', 'nome', 'n', 'json']
 };
 const SECOES = ['ab', 'ch', 'en', 'ms', 'fe'];
 const LINHAS = ['Abertura e encerramento', 'Defumação', 'Exu', 'Pombagira', 'Malandros', 'Caboclos', 'Boiadeiros',
@@ -63,7 +64,7 @@ function doGet() {
  */
 function api_() {
   return { getData, entrar, setNome, setPapel, checkPin, savePonto, deletePonto, saveGira, deleteGira,
-    saveRepertorio, enviarLinks, getEnvio, processarEnvio, descartarEnvio, aprovarEnvio, removerEnvios, buscarExterno };
+    saveRepertorio, getVersoes, restaurarVersao, enviarLinks, getEnvio, processarEnvio, descartarEnvio, aprovarEnvio, removerEnvios, buscarExterno };
 }
 function doPost(e) {
   let out;
@@ -489,22 +490,62 @@ function deleteGira(cred, id) {
   });
 }
 /** Substitui o fluxo inteiro de uma gira. itens: [{secao, ponto_id, rotulo, entidade}] na ordem desejada. */
-function saveRepertorio(cred, giraId, itens) {
+function saveRepertorio(cred, giraId, itens, opc) {
+  const m = exigeEd_(cred);
+  opc = opc || {};
+  return comLock_(() => {
+    salvaFluxo_(m, giraId, itens || [], opc.esvaziar, opc.acao || 'alterou o fluxo da gira');
+    return dados_(m);
+  });
+}
+/** Grava o fluxo da gira guardando antes uma cópia (versão) do que havia. Recusa zerar sem confirmação. */
+function salvaFluxo_(m, giraId, itens, esvaziar, acao) {
+  const ids = {}; ler_('Pontos').forEach(p => { ids[p.id] = p.nome; });
+  const todos = ler_('Repertorio');
+  const outros = todos.filter(r => r.gira_id !== giraId);
+  const atuais = todos.filter(r => r.gira_id === giraId);
+  if (!itens.length && atuais.length > 1 && !esvaziar)
+    throw new Error('A gira ficaria vazia. Nada foi apagado: recarregue a página e tente de novo.');
+  if (atuais.length) guardaVersao_(m, giraId, atuais);
+  const ord = {};
+  const novos = itens.slice(0, 200).map(it => {
+    const secao = SECOES.indexOf(it.secao) >= 0 ? it.secao : 'en';
+    ord[secao] = (ord[secao] || 0) + 1;
+    return { id: uid_(), gira_id: giraId, secao, ordem: ord[secao], ponto_id: ids[it.ponto_id] ? it.ponto_id : '', rotulo: limpa_(it.rotulo, 200), entidade: limpa_(it.entidade, 120) };
+  });
+  reescrever_('Repertorio', outros.concat(novos));
+  const g = ler_('Giras').find(x => x.id === giraId);
+  log_(m, acao, (g ? g.data + ' ' + g.titulo : giraId) + ' (' + atuais.length + ' → ' + novos.length + ' itens)');
+}
+function guardaVersao_(m, giraId, atuais) {
+  const ord = atuais.slice().sort((a, b) => (SECOES.indexOf(a.secao) - SECOES.indexOf(b.secao)) || (+a.ordem - +b.ordem))
+    .map(r => ({ secao: r.secao, ponto_id: r.ponto_id, rotulo: r.rotulo, entidade: r.entidade }));
+  const json = JSON.stringify(ord);
+  const vs = ler_('Versoes');
+  const minhas = vs.filter(v => v.gira_id === giraId).reverse().sort((a, b) => String(b.quando).localeCompare(String(a.quando)));
+  if (minhas.length && minhas[0].json === json) return;
+  anexar_('Versoes', [{ id: uid_(), gira_id: giraId, quando: agora_(), email: m.email || '', nome: m.nome || '', n: String(ord.length), json }]);
+  const sobra = minhas.slice(39).map(v => v.id);
+  if (sobra.length) removerIds_('Versoes', sobra);
+}
+/** Versões anteriores do fluxo de uma gira (mais recentes primeiro). */
+function getVersoes(cred, giraId) {
+  exigeEd_(cred);
+  return ler_('Versoes').filter(v => v.gira_id === giraId).reverse()
+    .sort((a, b) => String(b.quando).localeCompare(String(a.quando))).slice(0, 40)
+    .map(v => {
+      let nomes = [];
+      try { const P = {}; ler_('Pontos').forEach(p => { P[p.id] = p.nome; }); nomes = JSON.parse(v.json).slice(0, 4).map(i => P[i.ponto_id] || i.rotulo); } catch (e) {}
+      return { id: v.id, quando: v.quando, nome: v.nome || v.email, n: +v.n || 0, amostra: nomes };
+    });
+}
+function restaurarVersao(cred, versaoId) {
   const m = exigeEd_(cred);
   return comLock_(() => {
-    const ids = {}; ler_('Pontos').forEach(p => { ids[p.id] = p.nome; });
-    const outros = ler_('Repertorio').filter(r => r.gira_id !== giraId);
-    const antes = ler_('Repertorio').filter(r => r.gira_id === giraId).length;
-    const ord = {};
-    const novos = (itens || []).slice(0, 200).map(it => {
-      const secao = SECOES.indexOf(it.secao) >= 0 ? it.secao : 'en';
-      ord[secao] = (ord[secao] || 0) + 1;
-      return { id: uid_(), gira_id: giraId, secao, ordem: ord[secao], ponto_id: ids[it.ponto_id] ? it.ponto_id : '', rotulo: limpa_(it.rotulo, 200), entidade: limpa_(it.entidade, 120) };
-    });
-    reescrever_('Repertorio', outros.concat(novos));
-    const g = ler_('Giras').find(x => x.id === giraId);
-    log_(m, 'alterou o fluxo da gira', (g ? g.data + ' ' + g.titulo : giraId) + ' (' + antes + ' → ' + novos.length + ' itens)');
-    return dados_(m);
+    const v = ler_('Versoes').find(x => x.id === versaoId);
+    if (!v) throw new Error('Versão não encontrada.');
+    salvaFluxo_(m, v.gira_id, JSON.parse(v.json), true, 'restaurou uma versão do fluxo');
+    const out = dados_(m); out.giraId = v.gira_id; return out;
   });
 }
 

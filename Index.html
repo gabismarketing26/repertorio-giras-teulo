@@ -166,7 +166,8 @@ dialog.full .db{flex:1;max-height:none}
 .pv .lyt{font-size:15px;margin:4px 0 8px;max-height:220px;overflow:auto}
 .ver{color:var(--mut)}
 .ver[aria-expanded=true]{transform:rotate(180deg)}
-#toast{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:15px;max-width:92vw;z-index:20;display:none}
+#toast{gap:12px;align-items:center;position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:15px;max-width:92vw;z-index:20;display:none}
+.tbtn{border:0;background:none;color:var(--acc);font-weight:800;font-size:15px;padding:4px 2px;min-height:36px}
 .empty{color:var(--mut);padding:14px 0}
 .load{display:grid;place-items:center;min-height:50vh;color:var(--mut)}
 .swp{font-size:12px;color:var(--mut);text-align:center;margin:4px 0 0}
@@ -234,6 +235,9 @@ dialog.full .db{flex:1;max-height:none}
  <div class="db"><p>Entre com sua conta Google para montar giras, editar pontos e enviar links. Ver as giras e o banco não precisa de login.</p>
   <div id="gBtn" style="min-height:48px;display:grid;place-items:center;margin:14px 0"></div><p class="muted" id="gSt"></p></div></dialog>
 
+<dialog id="dVer"><div class="dh"><small id="vH">Versões anteriores</small><button class="x" type="button" data-close aria-label="Fechar">×</button></div>
+ <div class="db"><p class="muted">Cada vez que o fluxo muda, o app guarda como ele estava antes. Restaurar também guarda a versão atual, então dá para voltar atrás.</p><ul id="vL"></ul></div></dialog>
+
 <dialog id="dPin"><div class="dh"><small>Modo editor</small><button class="x" type="button" data-close aria-label="Fechar">×</button></div>
  <form class="db" id="fPin"><p class="muted">Digite a senha de edição da casa para montar giras, editar pontos e aprovar envios.</p>
   <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" required>
@@ -285,6 +289,7 @@ const plural=(n,s,p)=>n+' '+(n===1?s:(p||s+'s'));
 const entKey=p=>nrm(p.entidade).replace(/^(seu|sr\.?|senhor|dona|exu|pombagira|pomba gira|caboclo|cabocla|preto velho|preta velha|vovo|pai|mae)\s+/,'').trim();
 
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',4200)}
+function toastAcao(m,rot,fn){const t=$('#toast');t.innerHTML='';const sp=document.createElement('span');sp.textContent=m;const b=document.createElement('button');b.type='button';b.className='tbtn';b.textContent=rot;b.onclick=()=>{t.style.display='none';fn()};t.append(sp,b);t.style.display='flex';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',7000)}
 function st(m){$('#st').textContent=m||''}
 function trataErro(e){const m=e&&e.message||String(e);if(/senha/i.test(m)){PIN='';ls.set('pin','')}if(/Faça login|expirado/i.test(m)){SESS='';ls.set('sess','');if(D)D.me=null}toast(m);render()}
 async function act(fn,...a){st('Salvando…');try{const r=await run(fn,...a);if(r&&r.pontos)setData(r);st('');return r}catch(e){st('');trataErro(e);throw e}}
@@ -311,11 +316,14 @@ function irTab(t,sem){if(!VIEWS.includes(t))return;tab=t;edit=false;render();scr
 
 /* Fluxo salvo na hora na tela e enviado em fila para o servidor */
 let filaSave=Promise.resolve();
-function salvaFluxo(gid,L,msg){
+let desf=[];
+function salvaFluxo(gid,L,msg,semDesfazer){
+  if(!semDesfazer){desf.push({gid,L:plain(gid)});if(desf.length>30)desf.shift()}
   const o={};D.rep=D.rep.filter(r=>r.gira_id!==gid).concat(L.map(it=>{o[it.secao]=(o[it.secao]||0)+1;return Object.assign({id:'t'+(++tmp),gira_id:gid,ordem:o[it.secao]},it)}));
   render();pend++;st('Salvando…');
-  filaSave=filaSave.then(()=>run('saveRepertorio',C(),gid,L)).then(r=>{pend--;if(!pend){st('');setData(r);if(msg)toast(msg)}},e=>{pend--;st('');trataErro(e);if(!pend)recarrega()});
+  filaSave=filaSave.then(()=>run('saveRepertorio',C(),gid,L)).then(r=>{pend--;if(!pend){st('');setData(r);if(semDesfazer)toast(msg||'Desfeito.');else toastAcao(msg||'Fluxo salvo.','Desfazer',desfazer)}},e=>{pend--;st('');trataErro(e);if(!pend)recarrega()});
 }
+function desfazer(){const u=desf.pop();if(!u){toast('Nada para desfazer.');return}if(u.gid!==cur){cur=u.gid;ls.set('gira',cur)}salvaFluxo(u.gid,u.L,'Alteração desfeita.',true)}
 function recarrega(){return run('getData',C()).then(d=>{if(!pend&&!drag)setData(d)}).catch(()=>{})}
 
 /* ---------- Giras ---------- */
@@ -328,13 +336,13 @@ function vGiras(){
   if(!g){$('#v').innerHTML=h+'<p class="empty">Nenhuma gira cadastrada.</p>';return}
   const f=flow(g.id),comP=f.filter(r=>PM[r.ponto_id]),comL=comP.filter(r=>PM[r.ponto_id].letra).length,falta=f.length-comP.length;
   h+=`<div class="gh"><div class="cal"><span>${esc(fd(g.data,{month:'short'}))}</span><b>${esc(g.data.slice(8))}</b></div><div style="flex:1"><h2>${esc(g.titulo)}</h2><p class="sub">${esc(fd(g.data,{weekday:'long'}))} · 19h · ${plural(f.length,'ponto')}${f.length?' · '+comL+' com letra':''}${falta?' · '+falta+' a definir':''}</p></div>${isEd()?'<button class="btn sm" type="button" data-a="editGira" aria-label="Editar data e título da gira">✎</button>':''}</div>
-  <div class="acts">${edit?'':`<button class="btn pri grow" type="button" data-a="modo" ${f.length?'':'disabled'}>▶ Modo gira</button>`}${isEd()?`<button class="btn ${edit?'on grow':''}" type="button" data-a="edit">${edit?'✓ Concluir':'Editar fluxo'}</button><button class="btn" type="button" data-a="add">+ Do banco</button>`:''}</div>`;
+  <div class="acts">${edit?'':`<button class="btn pri grow" type="button" data-a="modo" ${f.length?'':'disabled'}>▶ Modo gira</button>`}${isEd()?`<button class="btn ${edit?'on grow':''}" type="button" data-a="edit">${edit?'✓ Concluir':'Editar fluxo'}</button><button class="btn" type="button" data-a="add">+ Do banco</button>${edit?'<button class="btn" type="button" data-a="desfazer" title="Desfazer a última alteração">↶ Desfazer</button><button class="btn" type="button" data-a="versoes">Versões anteriores</button>':''}`:''}</div>`;
   if(edit)h+=`<p class="hint">${window.Sortable?'Segure <b>⠿</b> e arraste para mudar a ordem — pode mover de um momento para outro.':'Use ↑ ↓ para mudar a ordem.'} Toque no nome para trocar o ponto. Tudo é salvo na hora.</p>`;
   let n=0;
   for(const[k,nm]of SECS){const its=f.filter(r=>r.secao===k);if(!its.length&&!edit)continue;
     h+=`<div class="sec ${k}">${esc(nm)}<i></i>${its.length}</div><ol data-sec="${k}">`;
     for(const r of its){const i=n++,p=PM[r.ponto_id],nome=p?p.nome:r.rotulo,ent=p?(p.entidade||p.linha):r.entidade;
-      h+=`<li class="row ${p?'':'pend'}" data-i="${i}" data-rid="${esc(r.id)}"><span class="hdl" title="Arrastar">${HDL}</span><button class="main" type="button" data-a="${edit?'troca':'ly'}"><span class="n">${String(i+1).padStart(2,'0')}</span><span class="tx"><b>${esc(nome||'Ponto a definir')}</b><span class="ent"><i class="dot" style="--c:${cor(p&&p.linha,ent)}"></i>${esc(ent||'—')}${p?'':' · a definir'}</span></span></button>${p&&p.youtube?`<button class="ic" type="button" data-a="play" aria-label="Ouvir ${esc(nome)}">${PLAY}</button>`:'<span class="ic0"></span>'}${p?`<button class="ly ${p.letra?'':'none'}" type="button" data-a="ly">${p.letra?'Letra':'Sem letra'}</button>`:isEd()?'<button class="ly def" type="button" data-a="troca">Escolher</button>':'<button class="ly none" type="button" data-a="ly">A definir</button>'}<span class="tools"><button class="mv" type="button" data-a="up" aria-label="Subir">↑</button><button class="mv" type="button" data-a="dn" aria-label="Descer">↓</button><button type="button" data-a="troca" aria-label="Trocar ponto">⇄</button><button type="button" data-a="rm" aria-label="Tirar da gira">✕</button></span></li>`}
+      h+=`<li class="row ${p?'':'pend'}" data-i="${i}" data-rid="${esc(r.id)}" data-pid="${esc(r.ponto_id)}" data-rot="${esc(r.rotulo)}" data-ent="${esc(r.entidade)}"><span class="hdl" title="Arrastar">${HDL}</span><button class="main" type="button" data-a="${edit?'troca':'ly'}"><span class="n">${String(i+1).padStart(2,'0')}</span><span class="tx"><b>${esc(nome||'Ponto a definir')}</b><span class="ent"><i class="dot" style="--c:${cor(p&&p.linha,ent)}"></i>${esc(ent||'—')}${p?'':' · a definir'}</span></span></button>${p&&p.youtube?`<button class="ic" type="button" data-a="play" aria-label="Ouvir ${esc(nome)}">${PLAY}</button>`:'<span class="ic0"></span>'}${p?`<button class="ly ${p.letra?'':'none'}" type="button" data-a="ly">${p.letra?'Letra':'Sem letra'}</button>`:isEd()?'<button class="ly def" type="button" data-a="troca">Escolher</button>':'<button class="ly none" type="button" data-a="ly">A definir</button>'}<span class="tools"><button class="mv" type="button" data-a="up" aria-label="Subir">↑</button><button class="mv" type="button" data-a="dn" aria-label="Descer">↓</button><button type="button" data-a="troca" aria-label="Trocar ponto">⇄</button><button type="button" data-a="rm" aria-label="Tirar da gira">✕</button></span></li>`}
     h+='</ol>';
     if(edit)h+=`<button class="addsec" type="button" data-a="add" data-sec="${k}">+ Adicionar do banco em ${esc(SECC[k])}</button>`}
   if(!n&&!edit)h+=`<p class="empty">Esta gira ainda não tem pontos.${isEd()?' Toque em “+ Do banco” para montar o fluxo com pontos que já têm letra e áudio.':''}</p>`;
@@ -350,8 +358,9 @@ function ativaArrasto(){
     onEnd:ev=>{drag=false;if(ev.oldIndex===ev.newIndex&&ev.from===ev.to){if(later){later=false;render()}return}later=false;fimArrasto()}}))
 }
 function fimArrasto(){
-  const by={};flow(cur).forEach(r=>by[r.id]=r);const L=[];
-  for(const ol of $$('#v ol[data-sec]'))for(const li of ol.querySelectorAll('li[data-rid]')){const r=by[li.dataset.rid];if(r)L.push({secao:ol.dataset.sec,ponto_id:r.ponto_id,rotulo:r.rotulo,entidade:r.entidade})}
+  const L=[],antes=flow(cur).length;
+  for(const ol of $$('#v ol[data-sec]'))for(const li of ol.querySelectorAll('li[data-rid]'))L.push({secao:ol.dataset.sec,ponto_id:li.dataset.pid||'',rotulo:li.dataset.rot||'',entidade:li.dataset.ent||''});
+  if(L.length!==antes){toast('A ordem não foi salva: a tela estava desatualizada. Tente de novo.');render();return}
   salvaFluxo(cur,L);
 }
 function moveRep(i,d){const L=plain(cur),j=i+d;if(!L[j]||L[j].secao!==L[i].secao)return;[L[i],L[j]]=[L[j],L[i]];salvaFluxo(cur,L)}
@@ -625,6 +634,14 @@ async function abreLogin(){$('#gSt').textContent='';$('#gBtn').innerHTML='<span 
   catch(e){$('#gBtn').innerHTML='';$('#gSt').textContent=e.message}}
 async function entraGoogle(cred){$('#gSt').textContent='Entrando…';try{const r=await act('entrar',cred);SESS=r.sess;ls.set('sess',SESS);$('#dLogin').close();toast('Bem-vindo(a), '+r.me.nome+'!')}catch(e){$('#gSt').textContent=e.message||String(e)}}
 
+/* ---------- Versões do fluxo ---------- */
+async function abreVersoes(){const g=G();if(!g)return;$('#vH').textContent='Versões anteriores · '+g.titulo;$('#vL').innerHTML='<li class="empty">Carregando…</li>';$('#dVer').showModal();
+  try{const L=await run('getVersoes',C(),g.id);
+    $('#vL').innerHTML=L.length?L.map(v=>`<li class="item"><div><b>${esc(String(v.quando).replace('T',' ').slice(0,16))} · ${plural(v.n,'ponto')}</b><span class="muted">antes da alteração de ${esc(v.nome||'—')}</span><div class="muted">${esc(v.amostra.join(' · '))}${v.n>4?'…':''}</div></div><button class="btn sm" type="button" data-ver="${esc(v.id)}">Restaurar</button></li>`).join(''):'<li class="empty">Ainda não há versões guardadas desta gira. A partir de agora, cada alteração guarda uma.</li>'}
+  catch(e){$('#vL').innerHTML=`<li class="warn">${esc(e.message||e)}</li>`}}
+$('#dVer').addEventListener('click',async e=>{const b=e.target.closest('[data-ver]');if(!b)return;if(!b.dataset.arm){b.dataset.arm=1;b.textContent='Confirmar';return}
+  b.disabled=true;try{const r=await act('restaurarVersao',C(),b.dataset.ver);$('#dVer').close();if(r.giraId){cur=r.giraId;render()}toast('Versão restaurada. A anterior também ficou guardada.')}catch(x){b.disabled=false}});
+
 /* ---------- Eventos ---------- */
 document.addEventListener('click',async e=>{
   const c=e.target.closest('[data-close]');if(c){c.closest('dialog').close();return}
@@ -636,6 +653,8 @@ document.addEventListener('click',async e=>{
   if(a==='ly')openLy(fg(),i);
   if(a==='play')openLy(fg(),i,true);
   if(a==='edit'){edit=!edit;render()}
+  if(a==='desfazer')desfazer();
+  if(a==='versoes')abreVersoes();
   if(a==='add')openPick('add',-1,b.dataset.sec);
   if(a==='troca')openPick('troca',i);
   if(a==='novaGira')openGira(null);
