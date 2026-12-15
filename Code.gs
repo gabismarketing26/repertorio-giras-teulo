@@ -23,6 +23,7 @@
  *   AUTO_APROVAR     padrão: ligado. Pontos novos com confiança >= AUTO_MIN entram direto no banco como "A conferir".
  *                    Use "nao" para revisar tudo manualmente.
  *   AUTO_MIN         confiança mínima para entrar sozinho (padrão 0.6)
+ *   CASA_NOME, CASA_ENDERECO, CASA_CONTATO  aparecem na agenda pública da assistência
  *   GOOGLE_CLIENT_ID ID do cliente OAuth (botão “Entrar com Google” do app no GitHub Pages)
  *   PAPEL_PADRAO     papel de quem entra com Google: "editor" (padrão) ou "membro" (só envia links)
  *   PDU_LETRAS       "sim" só com autorização do pontosdeumbanda.com.br
@@ -30,7 +31,7 @@
 
 const COLS = {
   Pontos: ['id', 'nome', 'entidade', 'linha', 'youtube', 'inicio', 'letra', 'fonte_letra', 'link_fonte', 'status', 'enviado_por', 'envio_id', 'criado_em', 'atualizado_em', 'obs', 'criado_por', 'atualizado_por'],
-  Giras: ['id', 'data', 'titulo', 'obs', 'atualizado_por'],
+  Giras: ['id', 'data', 'titulo', 'obs', 'atualizado_por', 'hora', 'publica', 'atendimento', 'doacoes', 'aviso'],
   Repertorio: ['id', 'gira_id', 'secao', 'ordem', 'ponto_id', 'rotulo', 'entidade'],
   Envios: ['id', 'url', 'video_id', 'titulo_video', 'enviado_por', 'obs', 'criado_em', 'status', 'resultado', 'erro', 'atualizado_em', 'email', 'progresso', 'duracao'],
   Resultados: ['id', 'envio_id', 'ordem', 'json'],
@@ -64,7 +65,7 @@ function doGet() {
  */
 function api_() {
   return { getData, entrar, setNome, setPapel, checkPin, savePonto, deletePonto, saveGira, deleteGira,
-    saveRepertorio, getVersoes, restaurarVersao, enviarLinks, getEnvio, processarEnvio, descartarEnvio, aprovarEnvio, removerEnvios, buscarExterno };
+    saveRepertorio, getVersoes, restaurarVersao, getAgenda, enviarLinks, getEnvio, processarEnvio, descartarEnvio, aprovarEnvio, removerEnvios, buscarExterno };
 }
 function doPost(e) {
   let out;
@@ -461,7 +462,9 @@ function saveGira(cred, g, copiarDe) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(g.data || '')) throw new Error('Data inválida.');
   return comLock_(() => {
     const nova = !g.id;
-    const gira = { id: g.id || 'g' + uid_(), data: g.data, titulo: limpa_(g.titulo, 120) || 'Gira', obs: limpa_(g.obs, 500), atualizado_por: autor_(m) };
+    const hora = /^\d{1,2}:\d{2}$/.test(String(g.hora || '')) ? g.hora : '19:00';
+    const gira = { id: g.id || 'g' + uid_(), data: g.data, titulo: limpa_(g.titulo, 120) || 'Gira', obs: limpa_(g.obs, 500), atualizado_por: autor_(m),
+      hora, publica: g.publica === false || g.publica === 'nao' ? 'nao' : 'sim', atendimento: limpa_(g.atendimento, 300), doacoes: limpa_(g.doacoes, 500), aviso: limpa_(g.aviso, 500) };
     upsert_('Giras', gira);
     if (nova) {
       const rep = ler_('Repertorio');
@@ -547,6 +550,16 @@ function restaurarVersao(cred, versaoId) {
     salvaFluxo_(m, v.gira_id, JSON.parse(v.json), true, 'restaurou uma versão do fluxo');
     const out = dados_(m); out.giraId = v.gira_id; return out;
   });
+}
+
+/* ---------------- Agenda pública (para a assistência) ---------------- */
+/** Só datas, horários, atendimento, doações e avisos das giras abertas. Nada de pontos nem nomes de quem mexeu. Não exige login. */
+function getAgenda() {
+  const hoje = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd');
+  const giras = ler_('Giras').filter(g => g.data >= hoje && g.publica !== 'nao')
+    .sort((a, b) => (a.data + (a.hora || '')).localeCompare(b.data + (b.hora || ''))).slice(0, 40)
+    .map(g => ({ data: g.data, hora: g.hora || '19:00', titulo: g.titulo, atendimento: g.atendimento || '', doacoes: g.doacoes || '', aviso: g.aviso || '' }));
+  return { casa: prop_('CASA_NOME') || 'TEULO · Tenda Espírita e Umbandista Luz de Oxum', endereco: prop_('CASA_ENDERECO') || '', contato: prop_('CASA_CONTATO') || '', giras };
 }
 
 /* ---------------- Envios (links dos membros) ---------------- */
