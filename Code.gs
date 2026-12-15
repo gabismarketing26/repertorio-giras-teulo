@@ -37,7 +37,8 @@ const COLS = {
   Resultados: ['id', 'envio_id', 'ordem', 'json'],
   Membros: ['email', 'nome', 'papel', 'criado_em', 'ultimo_acesso'],
   Historico: ['id', 'quando', 'email', 'nome', 'acao', 'detalhe'],
-  Versoes: ['id', 'gira_id', 'quando', 'email', 'nome', 'n', 'json']
+  Versoes: ['id', 'gira_id', 'quando', 'email', 'nome', 'n', 'json'],
+  Config: ['chave', 'valor']
 };
 const SECOES = ['ab', 'ch', 'en', 'ms', 'fe'];
 const LINHAS = ['Abertura e encerramento', 'Defumação', 'Exu', 'Pombagira', 'Malandros', 'Caboclos', 'Boiadeiros',
@@ -65,7 +66,7 @@ function doGet() {
  */
 function api_() {
   return { getData, entrar, setNome, setPapel, checkPin, savePonto, deletePonto, saveGira, deleteGira,
-    saveRepertorio, getVersoes, restaurarVersao, getAgenda, enviarLinks, getEnvio, processarEnvio, descartarEnvio, aprovarEnvio, removerEnvios, buscarExterno };
+    saveRepertorio, getVersoes, restaurarVersao, getAgenda, saveAgendaCfg, enviarLinks, getEnvio, processarEnvio, descartarEnvio, aprovarEnvio, removerEnvios, buscarExterno };
 }
 function doPost(e) {
   let out;
@@ -397,7 +398,7 @@ function getData_(me) {
   const ed = me && (me.papel === 'editor' || me.papel === 'admin');
   const out = {
     pontos: ler_('Pontos'), giras: ler_('Giras'), rep: ler_('Repertorio'), envios, linhas: LINHAS,
-    me: me ? { email: me.email, nome: me.nome, papel: me.papel } : null,
+    me: me ? { email: me.email, nome: me.nome, papel: me.papel } : null, agenda: agendaCfg_(),
     cfg: { login: loginAtivo_(), loginUrl: prop_('LOGIN_URL'), clientId: prop_('GOOGLE_CLIENT_ID'), gemini: !!prop_('GEMINI_API_KEY'), youtube: !!prop_('YOUTUBE_API_KEY'), pin: !!prop_('EDIT_PIN'), pduLetras: prop_('PDU_LETRAS') === 'sim' }
   };
   if (ed || (!loginAtivo_())) out.historico = ler_('Historico').slice(-80).reverse();
@@ -559,7 +560,31 @@ function getAgenda() {
   const giras = ler_('Giras').filter(g => g.data >= hoje && g.publica !== 'nao')
     .sort((a, b) => (a.data + (a.hora || '')).localeCompare(b.data + (b.hora || ''))).slice(0, 40)
     .map(g => ({ data: g.data, hora: g.hora || '19:00', titulo: g.titulo, atendimento: g.atendimento || '', doacoes: g.doacoes || '', aviso: g.aviso || '' }));
-  return { casa: prop_('CASA_NOME') || 'TEULO · Tenda Espírita e Umbandista Luz de Oxum', endereco: prop_('CASA_ENDERECO') || '', contato: prop_('CASA_CONTATO') || '', giras };
+  return Object.assign(agendaCfg_(), { giras });
+}
+
+/** Informações gerais da agenda (editáveis no app): nome da casa, endereço, contato, doações de sempre e aviso geral. */
+const AG_CHAVES = ['casa', 'endereco', 'contato', 'doacoes', 'aviso'];
+function agendaCfg_() {
+  const m = {}; ler_('Config').forEach(r => { m[r.chave] = r.valor; });
+  return {
+    casa: m.casa || prop_('CASA_NOME') || 'TEULO · Tenda Espírita e Umbandista Luz de Oxum',
+    endereco: m.endereco != null ? m.endereco : (prop_('CASA_ENDERECO') || ''),
+    contato: m.contato != null ? m.contato : (prop_('CASA_CONTATO') || ''),
+    doacoes: m.doacoes || '', aviso: m.aviso || ''
+  };
+}
+function saveAgendaCfg(cred, c) {
+  const m = exigeEd_(cred);
+  c = c || {};
+  return comLock_(() => {
+    const lim = { casa: 120, endereco: 200, contato: 120, doacoes: 500, aviso: 500 };
+    const L = ler_('Config').filter(r => AG_CHAVES.indexOf(r.chave) < 0);
+    AG_CHAVES.forEach(k => L.push({ chave: k, valor: limpa_(c[k], lim[k]) }));
+    reescrever_('Config', L);
+    log_(m, 'editou as informações da agenda', '');
+    return dados_(m);
+  });
 }
 
 /* ---------------- Envios (links dos membros) ---------------- */

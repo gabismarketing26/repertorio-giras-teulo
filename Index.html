@@ -187,6 +187,10 @@ dialog.full .db{flex:1;max-height:none}
 .agf legend{font-size:13px;font-weight:800;color:var(--mut);padding:0 4px}
 .ck{display:flex;gap:10px;align-items:center;font-size:15px;min-height:44px;font-weight:600}
 .ck input{width:24px;height:24px;padding:0;margin:0;flex:none;accent-color:var(--acc)}
+.agc{border:1px solid var(--line);border-radius:16px;padding:14px;margin:24px 0 0}
+.agt{display:flex;align-items:center;gap:8px;margin-bottom:6px}.agt h3{margin:0;flex:1;font-size:17px}
+.agr{display:grid;grid-template-columns:110px 1fr;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}
+.agr b{color:var(--mut);font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.03em;padding-top:2px}
 .agl{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:26px 0 0;padding:12px;border-radius:12px;background:var(--card);font-size:14px}
 .agl span{flex:1;min-width:160px;color:var(--mut)}
 .inst{display:flex;align-items:center;gap:10px;border:2px solid var(--band);border-radius:16px;padding:10px 10px 10px 14px;margin:0 0 12px;font-size:15px}
@@ -234,7 +238,7 @@ dialog.full .db{flex:1;max-height:none}
   <fieldset class="agf"><legend>Para a agenda da assistência</legend>
    <label class="ck"><input type="checkbox" id="gPub" checked> Aberta à assistência (aparece na agenda)</label>
    <label class="f">Quem atende (consulta ou passe)<input id="gAt" placeholder="Ex.: Pretos Velhos dão consulta e passe" autocomplete="off"></label>
-   <label class="f">Doações que aceitamos<textarea id="gDo" rows="2" placeholder="Ex.: velas brancas, alimentos não perecíveis"></textarea></label>
+   <label class="f">Doações desta gira<textarea id="gDo" rows="2" placeholder="Deixe vazio para usar as doações de sempre da casa"></textarea></label>
    <label class="f">Aviso (opcional)<input id="gAv" placeholder="Ex.: chegar com 30 min de antecedência; usar roupa clara" autocomplete="off"></label>
   </fieldset>
   <label class="f" id="gCl">Começar com o fluxo de<select id="gC"></select></label>
@@ -267,6 +271,16 @@ dialog.full .db{flex:1;max-height:none}
 
 <dialog id="dVer"><div class="dh"><small id="vH">Versões anteriores</small><button class="x" type="button" data-close aria-label="Fechar">×</button></div>
  <div class="db"><p class="muted">Cada vez que o fluxo muda, o app guarda como ele estava antes. Restaurar também guarda a versão atual, então dá para voltar atrás.</p><ul id="vL"></ul></div></dialog>
+
+<dialog id="dAgCfg"><div class="dh"><small>Informações da casa na agenda</small><button class="x" type="button" data-close aria-label="Fechar">×</button></div>
+ <form class="db" id="fAgCfg"><p class="muted">Aparecem na agenda pública, para todas as giras.</p>
+  <label class="f">Nome da casa<input id="acCasa" maxlength="120" autocomplete="off"></label>
+  <label class="f">Endereço<input id="acEnd" maxlength="200" placeholder="Rua, número, bairro, cidade" autocomplete="off"></label>
+  <label class="f">Contato<input id="acCont" maxlength="120" placeholder="Ex.: WhatsApp (11) 99999-9999" autocomplete="off"></label>
+  <label class="f">Doações que aceitamos sempre<textarea id="acDoa" rows="3" maxlength="500" placeholder="Ex.: velas brancas, alimentos não perecíveis, fraldas"></textarea></label>
+  <p class="muted" style="margin:-2px 0 8px">Quando uma gira tiver doações próprias, a agenda mostra as dela no lugar destas.</p>
+  <label class="f">Aviso geral (aparece no topo da agenda)<textarea id="acAv" rows="2" maxlength="500" placeholder="Ex.: Usar roupa clara. Chegar 30 minutos antes."></textarea></label>
+  <div class="acts"><span style="flex:1"></span><button class="btn" type="button" data-close>Cancelar</button><button class="btn pri">Salvar</button></div></form></dialog>
 
 <dialog id="dPin"><div class="dh"><small>Modo editor</small><button class="x" type="button" data-close aria-label="Fechar">×</button></div>
  <form class="db" id="fPin"><p class="muted">Digite a senha de edição da casa para montar giras, editar pontos e aprovar envios.</p>
@@ -368,7 +382,6 @@ function vGiras(){
   const f=flow(g.id),comP=f.filter(r=>PM[r.ponto_id]),comL=comP.filter(r=>PM[r.ponto_id].letra).length,falta=f.length-comP.length;
   h+=`<div class="gh"><div class="cal"><span>${esc(fd(g.data,{month:'short'}))}</span><b>${esc(g.data.slice(8))}</b></div><div style="flex:1"><h2>${esc(g.titulo)}</h2><p class="sub">${esc(fd(g.data,{weekday:'long'}))} · ${esc((g.hora||'19:00').replace(':00','h').replace(':','h'))} · ${g.publica==='nao'?'fechada · ':''}${plural(f.length,'ponto')}${f.length?' · '+comL+' com letra':''}${falta?' · '+falta+' a definir':''}</p></div>${isEd()?'<button class="btn sm" type="button" data-a="editGira" aria-label="Editar data e título da gira">✎</button>':''}</div>
   <div class="acts">${edit?'':`<button class="btn pri grow" type="button" data-a="modo" ${f.length?'':'disabled'}>▶ Modo gira</button>`}${isEd()?`<button class="btn ${edit?'on grow':''}" type="button" data-a="edit">${edit?'✓ Concluir':'Editar fluxo'}</button><button class="btn" type="button" data-a="add">+ Do banco</button>${edit?'<button class="btn" type="button" data-a="desfazer" title="Desfazer a última alteração">↶ Desfazer</button><button class="btn" type="button" data-a="versoes">Versões anteriores</button>':''}`:''}</div>`;
-  if(g.atendimento||g.doacoes)h+=`<p class="muted" style="margin:4px 0 0">${g.atendimento?'Atendimento: '+esc(g.atendimento):''}${g.atendimento&&g.doacoes?' · ':''}${g.doacoes?'Doações: '+esc(g.doacoes):''}</p>`;
   if(edit)h+=`<p class="hint">${window.Sortable?'Segure <b>⠿</b> e arraste para mudar a ordem — pode mover de um momento para outro.':'Use ↑ ↓ para mudar a ordem.'} Toque no nome para trocar o ponto. Tudo é salvo na hora.</p>`;
   let n=0;
   for(const[k,nm]of SECS){const its=f.filter(r=>r.secao===k);if(!its.length&&!edit)continue;
@@ -377,7 +390,7 @@ function vGiras(){
       h+=`<li class="row ${p?'':'pend'}" data-i="${i}" data-rid="${esc(r.id)}" data-pid="${esc(r.ponto_id)}" data-rot="${esc(r.rotulo)}" data-ent="${esc(r.entidade)}"><span class="hdl" title="Arrastar">${HDL}</span><button class="main" type="button" data-a="${edit?'troca':'ly'}"><span class="n">${String(i+1).padStart(2,'0')}</span><span class="tx"><b>${esc(nome||'Ponto a definir')}</b><span class="ent"><i class="dot" style="--c:${cor(p&&p.linha,ent)}"></i>${esc(ent||'—')}${p?'':' · a definir'}</span></span></button>${p&&p.youtube?`<button class="ic" type="button" data-a="play" aria-label="Ouvir ${esc(nome)}">${PLAY}</button>`:'<span class="ic0"></span>'}${p?`<button class="ly ${p.letra?'':'none'}" type="button" data-a="ly">${p.letra?'Letra':'Sem letra'}</button>`:isEd()?'<button class="ly def" type="button" data-a="troca">Escolher</button>':'<button class="ly none" type="button" data-a="ly">A definir</button>'}<span class="tools"><button class="mv" type="button" data-a="up" aria-label="Subir">↑</button><button class="mv" type="button" data-a="dn" aria-label="Descer">↓</button><button type="button" data-a="troca" aria-label="Trocar ponto">⇄</button><button type="button" data-a="rm" aria-label="Tirar da gira">✕</button></span></li>`}
     h+='</ol>';
     if(edit)h+=`<button class="addsec" type="button" data-a="add" data-sec="${k}">+ Adicionar do banco em ${esc(SECC[k])}</button>`}
-  h+=`<div class="agl"><span>Agenda para a assistência (sem os pontos)</span><button class="btn sm" type="button" data-a="agenda">Abrir</button><button class="btn sm" type="button" data-a="agShare">Compartilhar</button></div>`;
+  h+=cardAgenda(g);
   if(!n&&!edit)h+=`<p class="empty">Esta gira ainda não tem pontos.${isEd()?' Toque em “+ Do banco” para montar o fluxo com pontos que já têm letra e áudio.':''}</p>`;
   $('#v').innerHTML=h;
   $('#v .chip[aria-current=true]')?.scrollIntoView({inline:'center',block:'nearest'});
@@ -662,7 +675,7 @@ $('#pDel').onclick=async()=>{const b=$('#pDel');if(!b.dataset.arm){b.dataset.arm
 let gEdit=null;
 function openGira(g){gEdit=g||null;$('#gH').textContent=g?'Editar gira':'Nova gira';$('#gD').value=g?g.data:hoje;$('#gT').value=g?g.titulo:'';
   const ult=[...D.giras].filter(x=>x.doacoes).sort((a,b)=>b.data.localeCompare(a.data))[0]||{};
-  $('#gHr').value=(g&&g.hora)||'19:00';$('#gPub').checked=g?g.publica!=='nao':true;$('#gAt').value=(g&&g.atendimento)||'';$('#gDo').value=g?(g.doacoes||''):(ult.doacoes||'');$('#gAv').value=(g&&g.aviso)||'';$('#gCl').hidden=!!g;$('#gDel').hidden=!g;$('#gDel').textContent='Excluir gira';delete $('#gDel').dataset.arm;
+  $('#gHr').value=(g&&g.hora)||'19:00';$('#gPub').checked=g?g.publica!=='nao':true;$('#gAt').value=(g&&g.atendimento)||'';$('#gDo').value=g?(g.doacoes||''):'';$('#gAv').value=(g&&g.aviso)||'';$('#gCl').hidden=!!g;$('#gDel').hidden=!g;$('#gDel').textContent='Excluir gira';delete $('#gDel').dataset.arm;
   $('#gC').innerHTML='<option value="">Só abertura e encerramento da última gira</option><option value="-">Vazio</option>'+sorted().map(x=>`<option value="${esc(x.id)}">${esc(fd(x.data,{day:'2-digit',month:'short'}))} · ${esc(x.titulo)}</option>`).join('');$('#dGira').showModal()}
 $('#fG').onsubmit=async e=>{e.preventDefault();try{const r=await act('saveGira',C(),{id:gEdit&&gEdit.id,data:$('#gD').value,titulo:$('#gT').value,hora:$('#gHr').value,publica:$('#gPub').checked,atendimento:$('#gAt').value,doacoes:$('#gDo').value,aviso:$('#gAv').value},$('#gC').value);if(r.giraId){cur=r.giraId;ls.set('gira',cur);render()}$('#dGira').close()}catch(x){}};
 $('#gDel').onclick=async()=>{const b=$('#gDel');if(!b.dataset.arm){b.dataset.arm=1;b.textContent='Toque de novo p/ excluir';return}try{await act('deleteGira',C(),gEdit.id);$('#dGira').close()}catch(x){}};
@@ -689,6 +702,18 @@ async function abreVersoes(){const g=G();if(!g)return;$('#vH').textContent='Vers
   catch(e){$('#vL').innerHTML=`<li class="warn">${esc(e.message||e)}</li>`}}
 $('#dVer').addEventListener('click',async e=>{const b=e.target.closest('[data-ver]');if(!b)return;if(!b.dataset.arm){b.dataset.arm=1;b.textContent='Confirmar';return}
   b.disabled=true;try{const r=await act('restaurarVersao',C(),b.dataset.ver);$('#dVer').close();if(r.giraId){cur=r.giraId;render()}toast('Versão restaurada. A anterior também ficou guardada.')}catch(x){b.disabled=false}});
+
+/* ---------- Agenda da assistência ---------- */
+const horaTx=h=>{const[a,b]=String(h||'19:00').split(':');return Number(a)+'h'+(b&&b!=='00'?b:'')};
+function cardAgenda(g){const A=D.agenda||{},ed=isEd(),pub=g.publica!=='nao';
+  const lin=(r,v,vazio)=>`<div class="agr"><b>${r}</b><span class="${v?'':'muted'}">${v?esc(v):vazio}</span></div>`;
+  let h=`<section class="agc"><div class="agt"><h3>Na agenda da assistência</h3>${pub?'<span class="tag concluido">Aparece</span>':'<span class="tag">Não aparece</span>'}</div>`;
+  if(pub)h+=lin('Quando',`${fd(g.data,{weekday:'long',day:'numeric',month:'long'})}, às ${horaTx(g.hora)}`,'')+lin('Quem atende',g.atendimento,'não informado')+lin('Doações',g.doacoes||A.doacoes,'não informado')+(g.doacoes||!A.doacoes?'':'<p class="muted" style="margin:-4px 0 6px">(as doações de sempre da casa)</p>')+(g.aviso?lin('Aviso',g.aviso,''):'');
+  else h+='<p class="muted">Esta gira está fechada e não aparece para a assistência.</p>';
+  h+=`<div class="acts">${ed?'<button class="btn sm pri" type="button" data-a="agGira">✎ Editar o que aparece</button><button class="btn sm" type="button" data-a="agCfg">Informações da casa</button>':''}<button class="btn sm" type="button" data-a="agenda">Ver agenda</button><button class="btn sm" type="button" data-a="agShare">Compartilhar</button></div></section>`;
+  return h}
+function abreAgCfg(){const A=D.agenda||{};$('#acCasa').value=A.casa||'';$('#acEnd').value=A.endereco||'';$('#acCont').value=A.contato||'';$('#acDoa').value=A.doacoes||'';$('#acAv').value=A.aviso||'';$('#dAgCfg').showModal()}
+$('#fAgCfg').onsubmit=async e=>{e.preventDefault();try{await act('saveAgendaCfg',C(),{casa:$('#acCasa').value,endereco:$('#acEnd').value,contato:$('#acCont').value,doacoes:$('#acDoa').value,aviso:$('#acAv').value});$('#dAgCfg').close();toast('Informações da agenda salvas.')}catch(x){}};
 
 /* ---------- Instalar na tela inicial (só no endereço próprio) ---------- */
 let instEvt=null;
@@ -732,6 +757,8 @@ document.addEventListener('click',async e=>{
   if(a==='agShare'){const t='Agenda das giras da TEULO: '+AGENDA;try{if(navigator.share){await navigator.share({title:'Agenda das giras',text:'Agenda das giras da TEULO',url:AGENDA});return}}catch(x){return}try{await navigator.clipboard.writeText(t);toast('Link da agenda copiado. É só colar no WhatsApp.')}catch(x){window.open('https:\/\/wa.me/?text='+encodeURIComponent(t),'_blank','noopener')}}
   if(a==='outro'){enviado=null;render()}
   if(a==='instalar')instalar();
+  if(a==='agCfg')abreAgCfg();
+  if(a==='agGira'){openGira(G());setTimeout(()=>{const f=$('#dGira .agf');if(f){f.scrollIntoView({block:'start'});$('#gAt').focus()}},80)}
   if(a==='instFecha'){ls.set('inst','1');render()}
   if(a==='colar'){const el=$('#eL');let t='';try{t=await navigator.clipboard.readText()}catch(x){}
     if(t&&el){el.value=(el.value.trim()?el.value.trim()+'\n':'')+t.trim();rasc.links=el.value;guardaRasc();prevLinks();if(!linksDe(t).length)toast('O que estava copiado não é um link do YouTube. Copie o link do vídeo e tente de novo.')}
