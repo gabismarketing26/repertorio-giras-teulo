@@ -186,7 +186,7 @@ dialog.full .db{flex:1;max-height:none}
 .lk{display:flex;gap:12px;align-items:center;border:1px solid var(--ok);border-radius:12px;padding:8px}
 .lk img{width:96px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;flex:none;background:var(--card)}
 .lk b{display:block;color:var(--ok)}
-.lk .pli{width:40px;height:40px;display:grid;place-items:center;border-radius:10px;background:var(--card);font-weight:800}
+.lk .pli{width:40px;height:40px;display:grid;place-items:center;border-radius:10px;background:var(--card);font-weight:800}.lk .pli.sp{background:#1db954;color:#fff}
 .lk.bad{border-color:var(--warn)}.lk.bad b{color:var(--warn)}
 .mais summary{cursor:pointer;color:var(--mut);padding:8px 0;min-height:44px;display:flex;align-items:center}
 .okc{text-align:center;border-color:var(--ok)}
@@ -569,20 +569,22 @@ function itemEnv(e,ctx){
   return `<li class="item">${abre?`<button class="t" type="button" data-a="abrirEnv" data-id="${esc(e.id)}">${info}</button>`:`<div>${info}</div>`}<span class="ea">${bt}</span></li>`}
 let rasc=(()=>{try{return JSON.parse(ls.get('rasc')||'{}')}catch(e){return {}}})(),enviado=null;
 const guardaRasc=()=>ls.set('rasc',JSON.stringify(rasc));
-function linksDe(t){const out=[],vist={};String(t||'').split(/\s+/).forEach(w=>{if(!/youtu/i.test(w))return;const v=vidOf(w),l=(w.match(/[?&]list=([A-Za-z0-9_-]+)/)||[])[1];const k=l&&!v?'l'+l:v?'v'+v:'';if(k&&!vist[k]){vist[k]=1;out.push({v,l,w})}});return out}
-function prevLinks(){const el=$('#ePv');if(!el)return;const t=($('#eL')||{}).value||'',L=linksDe(t),resto=t.split(/\s+/).filter(w=>w&&!/youtu/i.test(w)&&/^https?:|www\./i.test(w));
-  el.innerHTML=L.map(x=>x.v?`<li class="lk"><img alt="" src="https:\/\/i.ytimg.com/vi/${x.v}/mqdefault.jpg" loading="lazy"><span><b>✓ Vídeo reconhecido</b><span class="muted">${x.l?'faz parte de uma playlist':'pronto para enviar'}</span></span></li>`:`<li class="lk"><span class="pli">▤</span><span><b>✓ Playlist reconhecida</b><span class="muted">todos os vídeos dela serão enviados</span></span></li>`).join('')+(resto.length?`<li class="lk bad"><span class="pli">!</span><span><b>Este link não é do YouTube</b><span class="muted">${esc(resto[0].slice(0,60))}</span></span></li>`:'');
+const spOf=w=>{const m=String(w||'').match(/spotify\.com\/(?:[a-z-]+\/)?(?:embed\/)?track\/([A-Za-z0-9]{22})|spotify:track:([A-Za-z0-9]{22})/);return m?(m[1]||m[2]):/spotify\.(?:app\.)?link[\/]/i.test(w)?'curto:'+w:''};
+const ehLink=w=>/youtu/i.test(w)||!!spOf(w);
+function linksDe(t){const out=[],vist={};String(t||'').split(/\s+/).forEach(w=>{const sp=spOf(w);if(sp){if(!vist['s'+sp]){vist['s'+sp]=1;out.push({s:sp,w})}return}if(!/youtu/i.test(w))return;const v=vidOf(w),l=(w.match(/[?&]list=([A-Za-z0-9_-]+)/)||[])[1];const k=l&&!v?'l'+l:v?'v'+v:'';if(k&&!vist[k]){vist[k]=1;out.push({v,l,w})}});return out}
+function prevLinks(){const el=$('#ePv');if(!el)return;const t=($('#eL')||{}).value||'',L=linksDe(t),resto=t.split(/\s+/).filter(w=>w&&!ehLink(w)&&/^https?:|www\.|spotify/i.test(w));
+  el.innerHTML=L.map(x=>x.s?`<li class="lk"><span class="pli sp">♫</span><span><b>✓ Música do Spotify reconhecida</b><span class="muted">o app procura a mesma gravação no YouTube</span></span></li>`:x.v?`<li class="lk"><img alt="" src="https:\/\/i.ytimg.com/vi/${x.v}/mqdefault.jpg" loading="lazy"><span><b>✓ Vídeo reconhecido</b><span class="muted">${x.l?'faz parte de uma playlist':'pronto para enviar'}</span></span></li>`:`<li class="lk"><span class="pli">▤</span><span><b>✓ Playlist reconhecida</b><span class="muted">todos os vídeos dela serão enviados</span></span></li>`).join('')+(resto.length?`<li class="lk bad"><span class="pli">!</span><span><b>${/spotify/i.test(resto[0])?'Do Spotify, só serve link de música':'Este link não é do YouTube nem do Spotify'}</b><span class="muted">${/spotify/i.test(resto[0])?'álbum, artista e playlist do Spotify não dão':esc(resto[0].slice(0,60))}</span></span></li>`:'');
   const b=$('#eS');if(b){b.disabled=!L.length;b.textContent=L.length>1?`Enviar ${L.length} links`:'Enviar'}}
 function vEnviar(){
   const precisaLogin=D.cfg.login&&!D.me;
   const L=D.envios.filter(e=>!D.cfg.login||e.meu).slice(0,30);
   const ativo=document.activeElement&&document.activeElement.id;
   const ok=enviado?`<div class="card okc" role="status"><div class="big">✓</div><h3>Recebido!</h3><p>${enviado}</p><p class="muted">Pode fechar o app. Os pontos aparecem no banco sozinhos, em alguns minutos.</p><div class="acts"><button class="btn pri grow" type="button" data-a="outro">Enviar outro link</button><button class="btn" type="button" data-a="tabFila">Acompanhar</button></div></div>`:'';
-  $('#v').innerHTML=`<h2>Enviar um ponto</h2><p class="sub">Mande o link do vídeo do YouTube. O app ouve, escreve a letra e coloca o ponto no banco da casa.</p>
+  $('#v').innerHTML=`<h2>Enviar um ponto</h2><p class="sub">Mande o link do vídeo do YouTube ou da música no Spotify. O app ouve, escreve a letra e coloca o ponto no banco da casa.</p>
   ${!D.cfg.gemini&&isAdm()?'<p class="warn">O identificador ainda não foi configurado (falta a chave do Gemini). Os links ficam guardados na fila mesmo assim.</p>':''}
   ${precisaLogin?`<div class="card"><b>Primeiro, entre com sua conta Google</b><p class="muted">Assim a casa sabe quem enviou cada ponto. É só tocar no botão e escolher sua conta.</p><div class="acts"><button class="btn pri grow big" type="button" data-a="login">Entrar com Google</button></div></div>`:ok||
   `<form class="card env" id="fE">
-   <ol class="passos"><li>No YouTube, abra o vídeo e toque em <b>Compartilhar</b> e depois em <b>Copiar link</b>.</li><li>Volte aqui e toque em <b>Colar link</b>.</li><li>Confira se o vídeo apareceu e toque em <b>Enviar</b>.</li></ol>
+   <ol class="passos"><li>No YouTube ou no Spotify, abra o ponto e toque em <b>Compartilhar</b> e depois em <b>Copiar link</b>.</li><li>Volte aqui e toque em <b>Colar link</b>.</li><li>Confira se apareceu o ✓ verde e toque em <b>Enviar</b>.</li></ol>
    <button class="btn big grow colar" type="button" data-a="colar">📋 Colar link</button>
    <label class="f">Ou digite o link aqui (um por linha)<x-ta id="eL" rows="3" placeholder="https:\/\/youtu.be/..." autocomplete="off" autocapitalize="off" spellcheck="false">${esc(rasc.links||'')}</x-ta></label>
    <ul id="ePv" class="pv2" aria-live="polite"></ul>
@@ -770,7 +772,7 @@ document.addEventListener('click',async e=>{
   if(a==='agGira'){openGira(G());setTimeout(()=>{const f=$('#dGira .agf');if(f){f.scrollIntoView({block:'start'});$('#gAt').focus()}},80)}
   if(a==='instFecha'){ls.set('inst','1');render()}
   if(a==='colar'){const el=$('#eL');let t='';try{t=await navigator.clipboard.readText()}catch(x){}
-    if(t&&el){el.value=(el.value.trim()?el.value.trim()+'\n':'')+t.trim();rasc.links=el.value;guardaRasc();prevLinks();if(!linksDe(t).length)toast('O que estava copiado não é um link do YouTube. Copie o link do vídeo e tente de novo.')}
+    if(t&&el){el.value=(el.value.trim()?el.value.trim()+'\n':'')+t.trim();rasc.links=el.value;guardaRasc();prevLinks();if(!linksDe(t).length)toast('O que estava copiado não é um link do YouTube nem do Spotify. Copie o link e tente de novo.')}
     else if(el){el.focus();toast('Toque e segure no campo abaixo e escolha “Colar”.')}}
   if(a==='ext'){const qq=q.trim();if(qq.length<3){toast('Digite um nome ou trecho na busca primeiro.');$('#q').focus();return}st('Buscando…');try{ext={q:qq,r:await run('buscarExterno',qq)}}catch(x){toast(x.message);ext=null}st('');renderExt()}
   if(a==='extNovo'){const x=ext.r[+b.dataset.x];openForm(null,{nome:x.titulo.replace(/^Ponto d[eao]s?\s+[^–-]+[–-]\s*/i,'')||x.titulo,linha:linhaDe(x.linha.split(',')[0]),link_fonte:x.link,letra:x.letra||'',fonte_letra:x.letra?'pontosdeumbanda.com.br':''})}
@@ -788,7 +790,7 @@ document.addEventListener('submit',async e=>{if(e.target.id!=='fE')return;e.prev
   const nEl=$('#eN'),nome=nEl?nEl.value.trim():'';if(nEl)ls.set('nome',nome);$('#eS').disabled=true;
   $('#eS').textContent='Enviando…';
   try{const r=await run('enviarLinks',C(),$('#eL').value,nome,($('#eO')||{}).value||'');
-    const msg=[];if(r.novos.length)msg.push(`${r.novos.length===1?'1 vídeo vai':r.novos.length+' vídeos vão'} ser analisado${r.novos.length>1?'s':''}`);if(r.daPlaylist)msg.push(`${r.daPlaylist} vieram da playlist`);if(r.repetidos.length)msg.push(`${r.repetidos.length===1?'1 link já tinha':r.repetidos.length+' links já tinham'} sido enviado${r.repetidos.length>1?'s':''} antes`);
+    const msg=[];if(r.novos.length)msg.push(`${r.novos.length===1?'1 vídeo vai':r.novos.length+' vídeos vão'} ser analisado${r.novos.length>1?'s':''}`);if(r.daPlaylist)msg.push(`${r.daPlaylist} vieram da playlist`);if(r.repetidos.length)msg.push(`${r.repetidos.length===1?'1 link já tinha':r.repetidos.length+' links já tinham'} sido enviado${r.repetidos.length>1?'s':''} antes ou já estão no banco`);const sp=r.spotify||{};if(sp.achados)msg.push(`${sp.achados===1?'a música do Spotify foi achada':sp.achados+' músicas do Spotify foram achadas'} no YouTube`);if(sp.naoAchados&&sp.naoAchados.length)msg.push(`não achei no YouTube: ${sp.naoAchados.join('; ')}. Se você tiver o vídeo, mande o link do YouTube`);if(!msg.length)msg.push('Nada novo para analisar');
     rasc={};guardaRasc();enviado=esc(msg.join('. ')+'.');setData(r);scrollTo(0,0);
     if(r.novos.length&&D.cfg.gemini)processar(r.novos).catch(()=>{})}catch(x){trataErro(x)}
   const s=$('#eS');if(s)s.disabled=false});
@@ -800,7 +802,7 @@ else try{google.script.history.setChangeHandler(ev=>{const t=(ev.state&&ev.state
 
 if(API){try{if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(x){}
   try{const q=new URLSearchParams(location.search),t=[q.get('url'),q.get('text'),q.get('title')].filter(Boolean).join(' ');
-    if(/youtu/i.test(t)){const L=linksDe(t).map(x=>x.w);rasc.links=[rasc.links||'',...L].filter(Boolean).join('\n');guardaRasc();tab='enviar';history.replaceState(null,'',location.pathname+'#enviar')}}catch(x){}}
+    if(ehLink(t)){const L=linksDe(t).map(x=>x.w);rasc.links=[rasc.links||'',...L].filter(Boolean).join('\n');guardaRasc();tab='enviar';history.replaceState(null,'',location.pathname+'#enviar')}}catch(x){}}
 try{const c=JSON.parse(localStorage.getItem('cache')||'null');if(c&&c.pontos&&c.cfg){setData(c,true);st('Atualizando…')}}catch(x){}
 run('getData',C()).then(d=>{st('');if(!pend)setData(d);
   if(API){const h=location.hash.slice(1);if(VIEWS.includes(h)&&h!==tab)irTab(h,true);return}
