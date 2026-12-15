@@ -673,6 +673,13 @@ function infoSpotify_(id) {
     if (o.code === 200) titulo = JSON.parse(o.text).title || '';
   } catch (x) { }
   try {
+    const em = busca_('https://open.spotify.com/embed/track/' + id, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; TEULO)' } });
+    if (em.code === 200) {
+      artista = desescapa_((em.text.match(/"artists":\[\{[^}]*?"name":"([^"]+)"/) || [])[1] || '');
+      if (!titulo) titulo = desescapa_((em.text.match(/"title":"([^"]+)"/) || [])[1] || '');
+    }
+  } catch (x) { }
+  if (!artista || !titulo) try {
     const p = busca_(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; TEULO)', 'Accept-Language': 'pt-BR' } });
     if (p.code === 200) {
       const og = (re) => desescapa_((p.text.match(re) || [])[1] || '');
