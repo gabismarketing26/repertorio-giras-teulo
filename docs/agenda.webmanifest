@@ -1,0 +1,17 @@
+{
+  "id": "./agenda.html",
+  "name": "Agenda das giras · TEULO",
+  "short_name": "Agenda TEULO",
+  "description": "Datas, horários, quem atende e doações das giras da TEULO.",
+  "lang": "pt-BR",
+  "start_url": "./agenda.html",
+  "scope": "./agenda.html",
+  "display": "standalone",
+  "background_color": "#c4302b",
+  "theme_color": "#1f3a93",
+  "icons": [
+    {"src": "icon-agenda-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-agenda-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icon-agenda-mask-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Agenda das giras · TEULO</title>
+<meta name="description" content="Datas, horários, atendimento e doações das giras da TEULO.">
+<meta name="theme-color" content="#1f3a93">
+<link rel="manifest" href="agenda.webmanifest">
+<link rel="icon" href="icon-agenda-192.png">
+<link rel="apple-touch-icon" href="icon-agenda-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Agenda TEULO">
+<meta property="og:title" content="Agenda das giras · TEULO">
+<meta property="og:description" content="Datas, horários, quem atende e doações que aceitamos.">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#131116);--ink:light-dark(#18161d,#f1eee8);--mut:light-dark(#5e5a66,#b0abb6);
+--line:light-dark(#e3e0e8,#2b2831);--card:light-dark(#f6f5f8,#1c1a21);--band:light-dark(#1f3a93,#18286a);
+--acc:light-dark(#c4302b,#ff7a6e);--gold:light-dark(#9a6a00,#f3c55b)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.5 Figtree,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+header{background:var(--band);color:#fff;padding:calc(22px + env(safe-area-inset-top)) max(5vw,18px) 22px}
+header small{display:block;opacity:.85;font-size:15px}
+h1{margin:2px 0 0;font-size:clamp(28px,8vw,40px);line-height:1.1;font-weight:800}
+main{max-width:720px;margin:0 auto;padding:18px max(5vw,18px) calc(40px + env(safe-area-inset-bottom))}
+.info{display:grid;gap:6px;margin:0 0 18px;font-size:16px;color:var(--mut)}
+.info a{color:inherit}
+.mes{margin:28px 0 8px;font-size:15px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}
+.gira{display:grid;grid-template-columns:72px 1fr;gap:16px;border:1px solid var(--line);border-radius:18px;padding:16px;margin:12px 0;background:var(--bg)}
+.gira.prox{border:2px solid var(--acc)}
+.tag{grid-column:1/-1;justify-self:start;background:var(--acc);color:#fff;font-size:14px;font-weight:800;border-radius:999px;padding:2px 12px;margin-bottom:-4px}
+.dia{text-align:center;border:2px solid var(--ink);border-radius:14px;overflow:hidden;align-self:start}
+.dia span{display:block;background:var(--ink);color:var(--bg);font-size:14px;font-weight:800;text-transform:uppercase;padding:2px 0}
+.dia b{display:block;font-size:30px;line-height:1.35;font-weight:800}
+h2{margin:0;font-size:22px;line-height:1.2}
+.quando{margin:2px 0 10px;color:var(--mut);font-size:17px}
+.linha{margin:8px 0}
+.linha b{display:block;font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
+.aviso{background:var(--card);border-radius:12px;padding:10px 12px;margin:10px 0 4px;font-size:16px}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.btn{min-height:48px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:16px;font-weight:600;display:inline-flex;align-items:center;gap:8px;text-decoration:none;cursor:pointer}
+.vazio,.erro{color:var(--mut);padding:24px 0;font-size:18px}
+.inst{display:none;align-items:center;gap:12px;border:2px solid var(--band);border-radius:16px;padding:12px 14px;margin:0 0 16px;font-size:16px}
+.inst.on{display:flex}.inst span{flex:1}.inst b{display:block}
+.inst .x{border:0;background:none;color:var(--mut);font-size:24px;min-width:40px;min-height:40px;cursor:pointer}
+footer{margin-top:32px;color:var(--mut);font-size:15px;text-align:center}
+@media(max-width:420px){.gira{grid-template-columns:60px 1fr;gap:12px;padding:14px}.dia b{font-size:26px}}
+</style>
+</head>
+<body>
+<header><small id="casa">TEULO · Tenda Espírita e Umbandista Luz de Oxum</small><h1>Agenda das giras</h1></header>
+<main>
+ <div class="inst" id="inst"><span id="instTx"></span><button class="btn" type="button" id="instBt" hidden>Instalar</button><button class="x" type="button" id="instX" aria-label="Não mostrar mais">×</button></div>
+ <div class="info" id="info"></div>
+ <div id="lista"><p class="vazio">Carregando a agenda…</p></div>
+ <footer>Todas as giras são abertas à assistência, salvo aviso. Chegue com antecedência.</footer>
+</main>
+<script>
+const API = "https://script.google.com/macros/s/AKfycbz_cLPZLPjKE_7BfPelGNod_hPFtd2PXfY7QAOTQdMnlB55XTDTuGyX_dHKBgUBpo7z/exec";
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const D0 = s => new Date(s + 'T12:00:00');
+const fd = (s, o) => D0(s).toLocaleDateString('pt-BR', o).replace('.', '');
+const horaTxt = h => { const [a, b] = String(h || '19:00').split(':'); return Number(a) + 'h' + (b && b !== '00' ? b : ''); };
+let A = null;
+
+function gcal(g) {
+  const [h, m] = (g.hora || '19:00').split(':').map(Number);
+  const ini = g.data.replace(/-/g, '') + 'T' + String(h).padStart(2, '0') + String(m).padStart(2, '0') + '00';
+  const fimH = Math.min(h + 3, 23);
+  const fim = g.data.replace(/-/g, '') + 'T' + String(fimH).padStart(2, '0') + String(m).padStart(2, '0') + '00';
+  const det = [g.atendimento && 'Atendimento: ' + g.atendimento, g.doacoes && 'Doações que aceitamos: ' + g.doacoes, g.aviso].filter(Boolean).join('\n');
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: g.titulo + ' · TEULO', dates: ini + '/' + fim, ctz: 'America/Sao_Paulo', details: det, location: A.endereco || '' });
+  return 'https://calendar.google.com/calendar/render?' + q.toString();
+}
+function textoGira(g) {
+  return [`${g.titulo} · TEULO`, `${fd(g.data, { weekday: 'long', day: 'numeric', month: 'long' })}, às ${horaTxt(g.hora)}`,
+    g.atendimento && `Atendimento: ${g.atendimento}`, g.doacoes && `Doações que aceitamos: ${g.doacoes}`, g.aviso, A.endereco && `Endereço: ${A.endereco}`, location.href.split('#')[0]].filter(Boolean).join('\n');
+}
+function render() {
+  $('#casa').textContent = A.casa;
+  $('#info').innerHTML = [A.endereco && `<span>📍 <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(A.endereco)}" target="_blank" rel="noopener">${esc(A.endereco)}</a></span>`,
+    A.contato && `<span>💬 ${esc(A.contato)}</span>`].filter(Boolean).join('');
+  if (!A.giras.length) { $('#lista').innerHTML = '<p class="vazio">Nenhuma gira aberta marcada por enquanto. Volte em breve.</p>'; return; }
+  let h = '', mes = '';
+  A.giras.forEach((g, i) => {
+    const m = fd(g.data, { month: 'long', year: 'numeric' });
+    if (m !== mes) { mes = m; h += `<div class="mes">${esc(m)}</div>`; }
+    h += `<article class="gira ${i === 0 ? 'prox' : ''}">${i === 0 ? '<span class="tag">Próxima gira</span>' : ''}
+      <div class="dia" aria-hidden="true"><span>${esc(fd(g.data, { weekday: 'short' }))}</span><b>${esc(g.data.slice(8))}</b></div>
+      <div><h2>${esc(g.titulo)}</h2><p class="quando">${esc(fd(g.data, { weekday: 'long', day: 'numeric', month: 'long' }))}, às ${esc(horaTxt(g.hora))}</p>
+      ${g.atendimento ? `<div class="linha"><b>Quem atende</b>${esc(g.atendimento)}</div>` : ''}
+      ${g.doacoes ? `<div class="linha"><b>Doações que aceitamos</b>${esc(g.doacoes)}</div>` : ''}
+      ${g.aviso ? `<div class="aviso">${esc(g.aviso)}</div>` : ''}
+      <div class="acts"><a class="btn" href="${esc(gcal(g))}" target="_blank" rel="noopener">📅 Pôr na minha agenda</a><button class="btn" type="button" data-i="${i}">↗ Enviar para alguém</button></div></div></article>`;
+  });
+  $('#lista').innerHTML = h;
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-i]'); if (!b) return;
+  const g = A.giras[+b.dataset.i], t = textoGira(g);
+  try { if (navigator.share) { await navigator.share({ title: g.titulo, text: t }); return; } } catch (x) { return; }
+  window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank', 'noopener');
+});
+let instEvt = null;
+const naTela = () => { try { return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch (e) { return false; } };
+const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function mostraInst() {
+  if (naTela() || localStorage.getItem('agInst')) return;
+  if (instEvt) { $('#instTx').innerHTML = '<b>Guarde a agenda no celular</b>Fica um ícone na tela inicial para conferir as giras.'; $('#instBt').hidden = false; $('#inst').classList.add('on'); }
+  else if (ios) { $('#instTx').innerHTML = '<b>Guarde a agenda no celular</b>No Safari, toque em <b>Compartilhar</b> (o quadrado com a seta para cima) e depois em <b>Adicionar à Tela de Início</b>.'; $('#inst').classList.add('on'); }
+}
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEvt = e; mostraInst(); });
+addEventListener('appinstalled', () => { localStorage.setItem('agInst', '1'); $('#inst').classList.remove('on'); });
+$('#instBt').onclick = async () => { if (!instEvt) return; instEvt.prompt(); try { await instEvt.userChoice; } catch (e) {} instEvt = null; $('#inst').classList.remove('on'); };
+$('#instX').onclick = () => { localStorage.setItem('agInst', '1'); $('#inst').classList.remove('on'); };
+mostraInst();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+try { const c = JSON.parse(localStorage.getItem('agenda') || 'null'); if (c && c.giras) { A = c; render(); } } catch (e) {}
+fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: 'getAgenda', a: [] }) })
+  .then(r => r.json()).then(j => { if (j.err) throw new Error(j.err); A = j.r; try { localStorage.setItem('agenda', JSON.stringify(A)); } catch (e) {} render(); })
+  .catch(() => { if (!A) $('#lista').innerHTML = '<p class="erro">Não foi possível carregar a agenda agora. Verifique a internet e tente de novo.</p>'; });
+</script>
+</body>
+</html>

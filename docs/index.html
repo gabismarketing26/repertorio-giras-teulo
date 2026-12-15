@@ -3,6 +3,13 @@
 <head>
 <title>Repertório das Giras · TEULO</title>
 <meta name="theme-color" content="#1f3a93">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-app-192.png">
+<link rel="apple-touch-icon" href="icon-app-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TEULO">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <script>window.TEULO_API="https://script.google.com/macros/s/AKfycbz_cLPZLPjKE_7BfPelGNod_hPFtd2PXfY7QAOTQdMnlB55XTDTuGyX_dHKBgUBpo7z/exec"</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -170,6 +177,29 @@ dialog.full .db{flex:1;max-height:none}
 .ver[aria-expanded=true]{transform:rotate(180deg)}
 #toast{gap:12px;align-items:center;position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:15px;max-width:92vw;z-index:20;display:none}
 .tbtn{border:0;background:none;color:var(--acc);font-weight:800;font-size:15px;padding:4px 2px;min-height:36px}
+.env{font-size:17px}
+.passos{margin:0 0 14px;padding-left:22px;display:grid;gap:6px}
+.passos li{list-style:decimal;padding-left:4px}
+.btn.big{min-height:56px;font-size:18px;border-radius:14px}
+.colar{width:100%;margin-bottom:8px}
+.pv2{display:grid;gap:8px;margin:8px 0}
+.lk{display:flex;gap:12px;align-items:center;border:1px solid var(--ok);border-radius:12px;padding:8px}
+.lk img{width:96px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;flex:none;background:var(--card)}
+.lk b{display:block;color:var(--ok)}
+.lk .pli{width:40px;height:40px;display:grid;place-items:center;border-radius:10px;background:var(--card);font-weight:800}
+.lk.bad{border-color:var(--warn)}.lk.bad b{color:var(--warn)}
+.mais summary{cursor:pointer;color:var(--mut);padding:8px 0;min-height:44px;display:flex;align-items:center}
+.okc{text-align:center;border-color:var(--ok)}
+.okc .big{font-size:44px;color:var(--ok);line-height:1}
+.okc h3{font-size:22px;margin:6px 0}
+.agf{border:1px solid var(--line);border-radius:12px;padding:6px 12px 10px;margin:12px 0}
+.agf legend{font-size:13px;font-weight:800;color:var(--mut);padding:0 4px}
+.ck{display:flex;gap:10px;align-items:center;font-size:15px;min-height:44px;font-weight:600}
+.ck input{width:24px;height:24px;padding:0;margin:0;flex:none;accent-color:var(--acc)}
+.agl{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:26px 0 0;padding:12px;border-radius:12px;background:var(--card);font-size:14px}
+.agl span{flex:1;min-width:160px;color:var(--mut)}
+.inst{display:flex;align-items:center;gap:10px;border:2px solid var(--band);border-radius:16px;padding:10px 10px 10px 14px;margin:0 0 12px;font-size:15px}
+.inst>span:nth-child(2){flex:1}.inst b{display:block}.inst .ii{font-size:26px}
 .empty{color:var(--mut);padding:14px 0}
 .load{display:grid;place-items:center;min-height:50vh;color:var(--mut)}
 .swp{font-size:12px;color:var(--mut);text-align:center;margin:4px 0 0}
@@ -209,6 +239,13 @@ dialog.full .db{flex:1;max-height:none}
  <form class="db" id="fG">
   <label class="f">Data<input id="gD" type="date" required></label>
   <label class="f">Tema / título<input id="gT" required autocomplete="off"></label>
+  <label class="f">Horário<input id="gHr" type="time" value="19:00"></label>
+  <fieldset class="agf"><legend>Para a agenda da assistência</legend>
+   <label class="ck"><input type="checkbox" id="gPub" checked> Aberta à assistência (aparece na agenda)</label>
+   <label class="f">Quem atende (consulta ou passe)<input id="gAt" placeholder="Ex.: Pretos Velhos dão consulta e passe" autocomplete="off"></label>
+   <label class="f">Doações que aceitamos<textarea id="gDo" rows="2" placeholder="Ex.: velas brancas, alimentos não perecíveis"></textarea></label>
+   <label class="f">Aviso (opcional)<input id="gAv" placeholder="Ex.: chegar com 30 min de antecedência; usar roupa clara" autocomplete="off"></label>
+  </fieldset>
   <label class="f" id="gCl">Começar com o fluxo de<select id="gC"></select></label>
   <div class="acts"><button class="btn del" type="button" id="gDel">Excluir gira</button><span style="flex:1"></span><button class="btn" type="button" data-close>Cancelar</button><button class="btn pri">Salvar</button></div>
  </form></dialog>
@@ -255,6 +292,7 @@ new MutationObserver(()=>{for(const el of document.querySelectorAll('x-ta,x-if')
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const API=window.TEULO_API||'';
+const AGENDA='https:\/\/gabismarketing26.github.io/repertorio-giras-teulo/agenda.html';
 const run=(fn,...a)=>API?fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,a})}).then(r=>{if(!r.ok)throw new Error('Sem conexão com o servidor ('+r.status+').');return r.json()}).then(j=>{if(j.err)throw new Error(j.err);return j.r})
   :new Promise((ok,ko)=>google.script.run.withSuccessHandler(ok).withFailureHandler(ko)[fn](...a));
 const hist={push(t){try{if(API)history.pushState({t},'','#'+t);else google.script.history.push({t},{},t)}catch(e){}}};
@@ -330,15 +368,16 @@ function recarrega(){return run('getData',C()).then(d=>{if(!pend&&!drag)setData(
 
 /* ---------- Giras ---------- */
 function vGiras(){
-  const g=G();let h='<nav class="chips" aria-label="Calendário">',lm='';
+  const g=G();let h=bannerInst()+'<nav class="chips" aria-label="Calendário">',lm='';
   for(const x of sorted()){const m=fd(x.data,{month:'short'})+'/'+x.data.slice(2,4);if(m!==lm){h+=`<span class="mo">${esc(m)}</span>`;lm=m}
     h+=`<button class="chip" type="button" data-g="${esc(x.id)}" aria-current="${x.id===cur}"><b>${esc(x.data.slice(8))}</b>${esc(x.titulo)}</button>`}
   if(isEd())h+=`<button class="chip add" type="button" data-a="novaGira">+ Gira</button>`;
   h+='</nav>';
   if(!g){$('#v').innerHTML=h+'<p class="empty">Nenhuma gira cadastrada.</p>';return}
   const f=flow(g.id),comP=f.filter(r=>PM[r.ponto_id]),comL=comP.filter(r=>PM[r.ponto_id].letra).length,falta=f.length-comP.length;
-  h+=`<div class="gh"><div class="cal"><span>${esc(fd(g.data,{month:'short'}))}</span><b>${esc(g.data.slice(8))}</b></div><div style="flex:1"><h2>${esc(g.titulo)}</h2><p class="sub">${esc(fd(g.data,{weekday:'long'}))} · 19h · ${plural(f.length,'ponto')}${f.length?' · '+comL+' com letra':''}${falta?' · '+falta+' a definir':''}</p></div>${isEd()?'<button class="btn sm" type="button" data-a="editGira" aria-label="Editar data e título da gira">✎</button>':''}</div>
+  h+=`<div class="gh"><div class="cal"><span>${esc(fd(g.data,{month:'short'}))}</span><b>${esc(g.data.slice(8))}</b></div><div style="flex:1"><h2>${esc(g.titulo)}</h2><p class="sub">${esc(fd(g.data,{weekday:'long'}))} · ${esc((g.hora||'19:00').replace(':00','h').replace(':','h'))} · ${g.publica==='nao'?'fechada · ':''}${plural(f.length,'ponto')}${f.length?' · '+comL+' com letra':''}${falta?' · '+falta+' a definir':''}</p></div>${isEd()?'<button class="btn sm" type="button" data-a="editGira" aria-label="Editar data e título da gira">✎</button>':''}</div>
   <div class="acts">${edit?'':`<button class="btn pri grow" type="button" data-a="modo" ${f.length?'':'disabled'}>▶ Modo gira</button>`}${isEd()?`<button class="btn ${edit?'on grow':''}" type="button" data-a="edit">${edit?'✓ Concluir':'Editar fluxo'}</button><button class="btn" type="button" data-a="add">+ Do banco</button>${edit?'<button class="btn" type="button" data-a="desfazer" title="Desfazer a última alteração">↶ Desfazer</button><button class="btn" type="button" data-a="versoes">Versões anteriores</button>':''}`:''}</div>`;
+  if(g.atendimento||g.doacoes)h+=`<p class="muted" style="margin:4px 0 0">${g.atendimento?'Atendimento: '+esc(g.atendimento):''}${g.atendimento&&g.doacoes?' · ':''}${g.doacoes?'Doações: '+esc(g.doacoes):''}</p>`;
   if(edit)h+=`<p class="hint">${window.Sortable?'Segure <b>⠿</b> e arraste para mudar a ordem — pode mover de um momento para outro.':'Use ↑ ↓ para mudar a ordem.'} Toque no nome para trocar o ponto. Tudo é salvo na hora.</p>`;
   let n=0;
   for(const[k,nm]of SECS){const its=f.filter(r=>r.secao===k);if(!its.length&&!edit)continue;
@@ -347,6 +386,7 @@ function vGiras(){
       h+=`<li class="row ${p?'':'pend'}" data-i="${i}" data-rid="${esc(r.id)}" data-pid="${esc(r.ponto_id)}" data-rot="${esc(r.rotulo)}" data-ent="${esc(r.entidade)}"><span class="hdl" title="Arrastar">${HDL}</span><button class="main" type="button" data-a="${edit?'troca':'ly'}"><span class="n">${String(i+1).padStart(2,'0')}</span><span class="tx"><b>${esc(nome||'Ponto a definir')}</b><span class="ent"><i class="dot" style="--c:${cor(p&&p.linha,ent)}"></i>${esc(ent||'—')}${p?'':' · a definir'}</span></span></button>${p&&p.youtube?`<button class="ic" type="button" data-a="play" aria-label="Ouvir ${esc(nome)}">${PLAY}</button>`:'<span class="ic0"></span>'}${p?`<button class="ly ${p.letra?'':'none'}" type="button" data-a="ly">${p.letra?'Letra':'Sem letra'}</button>`:isEd()?'<button class="ly def" type="button" data-a="troca">Escolher</button>':'<button class="ly none" type="button" data-a="ly">A definir</button>'}<span class="tools"><button class="mv" type="button" data-a="up" aria-label="Subir">↑</button><button class="mv" type="button" data-a="dn" aria-label="Descer">↓</button><button type="button" data-a="troca" aria-label="Trocar ponto">⇄</button><button type="button" data-a="rm" aria-label="Tirar da gira">✕</button></span></li>`}
     h+='</ol>';
     if(edit)h+=`<button class="addsec" type="button" data-a="add" data-sec="${k}">+ Adicionar do banco em ${esc(SECC[k])}</button>`}
+  h+=`<div class="agl"><span>Agenda para a assistência (sem os pontos)</span><button class="btn sm" type="button" data-a="agenda">Abrir</button><button class="btn sm" type="button" data-a="agShare">Compartilhar</button></div>`;
   if(!n&&!edit)h+=`<p class="empty">Esta gira ainda não tem pontos.${isEd()?' Toque em “+ Do banco” para montar o fluxo com pontos que já têm letra e áudio.':''}</p>`;
   $('#v').innerHTML=h;
   $('#v .chip[aria-current=true]')?.scrollIntoView({inline:'center',block:'nearest'});
@@ -514,18 +554,31 @@ function itemEnv(e,ctx){
   if(ctx!=='fila'||e.status==='concluido')bt=`<span class="tag ${esc(e.status)}">${esc(STN[e.status]||e.status)}</span>`+bt;
   if(podeRm(e)&&e.status!=='concluido'&&e.status!=='descartado')bt+=`<button class="rmx" type="button" data-a="rmEnv" data-id="${esc(e.id)}" title="Tirar da fila">Remover</button>`;
   return `<li class="item">${abre?`<button class="t" type="button" data-a="abrirEnv" data-id="${esc(e.id)}">${info}</button>`:`<div>${info}</div>`}<span class="ea">${bt}</span></li>`}
+let rasc=(()=>{try{return JSON.parse(ls.get('rasc')||'{}')}catch(e){return {}}})(),enviado=null;
+const guardaRasc=()=>ls.set('rasc',JSON.stringify(rasc));
+function linksDe(t){const out=[],vist={};String(t||'').split(/\s+/).forEach(w=>{if(!/youtu/i.test(w))return;const v=vidOf(w),l=(w.match(/[?&]list=([A-Za-z0-9_-]+)/)||[])[1];const k=l&&!v?'l'+l:v?'v'+v:'';if(k&&!vist[k]){vist[k]=1;out.push({v,l,w})}});return out}
+function prevLinks(){const el=$('#ePv');if(!el)return;const t=($('#eL')||{}).value||'',L=linksDe(t),resto=t.split(/\s+/).filter(w=>w&&!/youtu/i.test(w)&&/^https?:|www\./i.test(w));
+  el.innerHTML=L.map(x=>x.v?`<li class="lk"><img alt="" src="https:\/\/i.ytimg.com/vi/${x.v}/mqdefault.jpg" loading="lazy"><span><b>✓ Vídeo reconhecido</b><span class="muted">${x.l?'faz parte de uma playlist':'pronto para enviar'}</span></span></li>`:`<li class="lk"><span class="pli">▤</span><span><b>✓ Playlist reconhecida</b><span class="muted">todos os vídeos dela serão enviados</span></span></li>`).join('')+(resto.length?`<li class="lk bad"><span class="pli">!</span><span><b>Este link não é do YouTube</b><span class="muted">${esc(resto[0].slice(0,60))}</span></span></li>`:'');
+  const b=$('#eS');if(b){b.disabled=!L.length;b.textContent=L.length>1?`Enviar ${L.length} links`:'Enviar'}}
 function vEnviar(){
   const precisaLogin=D.cfg.login&&!D.me;
   const L=D.envios.filter(e=>!D.cfg.login||e.meu).slice(0,30);
-  $('#v').innerHTML=`<h2>Enviar links do YouTube</h2><p class="sub">Vídeos, lives ou playlists. A ferramenta ouve cada vídeo, separa os pontos (mesmo vários num vídeo só), escreve a letra, identifica a entidade e coloca no banco. Depois é só escolher do banco ao montar a gira.</p>
-  ${D.cfg.gemini?'':'<p class="warn">O identificador ainda não foi configurado (falta a chave do Gemini). Os links ficam guardados na fila mesmo assim.</p>'}
-  ${precisaLogin?`<div class="card"><b>Entre com sua conta Google para enviar</b><p class="muted">Assim a casa sabe quem enviou cada ponto.</p><div class="acts"><button class="btn pri" type="button" data-a="login">Entrar com Google</button></div></div>`:
-  `<form class="card" id="fE"><label class="f">Links (um por linha)<x-ta id="eL" rows="4" placeholder="Vídeo, live ou playlist do YouTube" required></x-ta></label>
-  <div class="grid2">${D.cfg.login?`<p class="muted" style="align-self:end;margin:8px 0">Enviando como <b>${esc(D.me.nome)}</b></p>`:`<label class="f">Seu nome<input id="eN" value="${esc(ls.get('nome'))}" autocomplete="name" required></label>`}<label class="f">Observação (opcional)<input id="eO" placeholder="Ex.: ponto do Sr. Tranca Ruas da casa"></label></div>
-  ${D.cfg.youtube?'':'<p class="muted">Playlists precisam da chave do YouTube configurada; vídeos avulsos funcionam sem ela.</p>'}
-  <div class="acts"><button class="btn pri grow" id="eS">Enviar</button></div><p id="eSt" class="muted" aria-live="polite"></p></form>`}
+  const ativo=document.activeElement&&document.activeElement.id;
+  const ok=enviado?`<div class="card okc" role="status"><div class="big">✓</div><h3>Recebido!</h3><p>${enviado}</p><p class="muted">Pode fechar o app. Os pontos aparecem no banco sozinhos, em alguns minutos.</p><div class="acts"><button class="btn pri grow" type="button" data-a="outro">Enviar outro link</button><button class="btn" type="button" data-a="tabFila">Acompanhar</button></div></div>`:'';
+  $('#v').innerHTML=`<h2>Enviar um ponto</h2><p class="sub">Mande o link do vídeo do YouTube. O app ouve, escreve a letra e coloca o ponto no banco da casa.</p>
+  ${!D.cfg.gemini&&isAdm()?'<p class="warn">O identificador ainda não foi configurado (falta a chave do Gemini). Os links ficam guardados na fila mesmo assim.</p>':''}
+  ${precisaLogin?`<div class="card"><b>Primeiro, entre com sua conta Google</b><p class="muted">Assim a casa sabe quem enviou cada ponto. É só tocar no botão e escolher sua conta.</p><div class="acts"><button class="btn pri grow big" type="button" data-a="login">Entrar com Google</button></div></div>`:ok||
+  `<form class="card env" id="fE">
+   <ol class="passos"><li>No YouTube, abra o vídeo e toque em <b>Compartilhar</b> e depois em <b>Copiar link</b>.</li><li>Volte aqui e toque em <b>Colar link</b>.</li><li>Confira se o vídeo apareceu e toque em <b>Enviar</b>.</li></ol>
+   <button class="btn big grow colar" type="button" data-a="colar">📋 Colar link</button>
+   <label class="f">Ou digite o link aqui (um por linha)<x-ta id="eL" rows="3" placeholder="https:\/\/youtu.be/..." autocomplete="off" autocapitalize="off" spellcheck="false">${esc(rasc.links||'')}</x-ta></label>
+   <ul id="ePv" class="pv2" aria-live="polite"></ul>
+   <details class="mais"${rasc.obs?' open':''}><summary>Quer deixar um recado? (opcional)</summary><label class="f">Recado para quem revisa<input id="eO" value="${esc(rasc.obs||'')}" placeholder="Ex.: ponto do Sr. Tranca Ruas da casa"></label></details>
+   ${D.cfg.login?`<p class="muted">Enviando como <b>${esc(D.me.nome)}</b></p>`:`<label class="f">Seu nome<input id="eN" value="${esc(ls.get('nome'))}" autocomplete="name" required></label>`}
+   <div class="acts"><button class="btn pri grow big" id="eS" disabled>Enviar</button></div><p id="eSt" class="muted" aria-live="polite"></p></form>`}
   <div style="display:flex;align-items:baseline;gap:8px;margin:22px 0 4px"><h3 style="margin:0;flex:1">${D.cfg.login?'Seus envios':'Envios recentes'}</h3><button class="btn sm" type="button" data-a="tabFila">Ver fila completa</button></div>
   <ul>${L.length?L.map(e=>itemEnv(e,'enviar')).join(''):'<li class="empty">Nenhum envio ainda.</li>'}</ul>`;
+  setTimeout(()=>{prevLinks();if(ativo==='eL'||ativo==='eO'){const el=$('#'+ativo);if(el){el.focus();try{el.setSelectionRange(el.value.length,el.value.length)}catch(e){}}}},0);
 }
 function vFila(){
   const grupos=[['revisar','Para revisar','Pouca certeza do identificador: alguém da curimba confere antes de entrar no banco.'],['fila','Na fila e analisando','Seguem sozinhos, um a cada poucos minutos.'],['erro','Com erro',''],['duplicado','Repetidos','Já existiam no banco ou já tinham sido enviados.']];
@@ -616,9 +669,11 @@ $('#fP').onsubmit=async e=>{e.preventDefault();const o={id:pEdit&&pEdit.id,nome:
 $('#pDel').onclick=async()=>{const b=$('#pDel');if(!b.dataset.arm){b.dataset.arm=1;b.textContent='Toque de novo p/ excluir';return}try{await act('deletePonto',C(),pEdit.id);$('#dForm').close()}catch(x){}};
 
 let gEdit=null;
-function openGira(g){gEdit=g||null;$('#gH').textContent=g?'Editar gira':'Nova gira';$('#gD').value=g?g.data:hoje;$('#gT').value=g?g.titulo:'';$('#gCl').hidden=!!g;$('#gDel').hidden=!g;$('#gDel').textContent='Excluir gira';delete $('#gDel').dataset.arm;
+function openGira(g){gEdit=g||null;$('#gH').textContent=g?'Editar gira':'Nova gira';$('#gD').value=g?g.data:hoje;$('#gT').value=g?g.titulo:'';
+  const ult=[...D.giras].filter(x=>x.doacoes).sort((a,b)=>b.data.localeCompare(a.data))[0]||{};
+  $('#gHr').value=(g&&g.hora)||'19:00';$('#gPub').checked=g?g.publica!=='nao':true;$('#gAt').value=(g&&g.atendimento)||'';$('#gDo').value=g?(g.doacoes||''):(ult.doacoes||'');$('#gAv').value=(g&&g.aviso)||'';$('#gCl').hidden=!!g;$('#gDel').hidden=!g;$('#gDel').textContent='Excluir gira';delete $('#gDel').dataset.arm;
   $('#gC').innerHTML='<option value="">Só abertura e encerramento da última gira</option><option value="-">Vazio</option>'+sorted().map(x=>`<option value="${esc(x.id)}">${esc(fd(x.data,{day:'2-digit',month:'short'}))} · ${esc(x.titulo)}</option>`).join('');$('#dGira').showModal()}
-$('#fG').onsubmit=async e=>{e.preventDefault();try{const r=await act('saveGira',C(),{id:gEdit&&gEdit.id,data:$('#gD').value,titulo:$('#gT').value},$('#gC').value);if(r.giraId){cur=r.giraId;ls.set('gira',cur);render()}$('#dGira').close()}catch(x){}};
+$('#fG').onsubmit=async e=>{e.preventDefault();try{const r=await act('saveGira',C(),{id:gEdit&&gEdit.id,data:$('#gD').value,titulo:$('#gT').value,hora:$('#gHr').value,publica:$('#gPub').checked,atendimento:$('#gAt').value,doacoes:$('#gDo').value,aviso:$('#gAv').value},$('#gC').value);if(r.giraId){cur=r.giraId;ls.set('gira',cur);render()}$('#dGira').close()}catch(x){}};
 $('#gDel').onclick=async()=>{const b=$('#gDel');if(!b.dataset.arm){b.dataset.arm=1;b.textContent='Toque de novo p/ excluir';return}try{await act('deleteGira',C(),gEdit.id);$('#dGira').close()}catch(x){}};
 
 $('#fPin').onsubmit=async e=>{e.preventDefault();const v=$('#pin').value;try{const ok=await run('checkPin',v);if(ok){PIN=v;ls.set('pin',v);$('#dPin').close();render();toast('Modo editor ativo.')}else toast('Senha incorreta.')}catch(x){toast(x.message)}};
@@ -643,6 +698,19 @@ async function abreVersoes(){const g=G();if(!g)return;$('#vH').textContent='Vers
   catch(e){$('#vL').innerHTML=`<li class="warn">${esc(e.message||e)}</li>`}}
 $('#dVer').addEventListener('click',async e=>{const b=e.target.closest('[data-ver]');if(!b)return;if(!b.dataset.arm){b.dataset.arm=1;b.textContent='Confirmar';return}
   b.disabled=true;try{const r=await act('restaurarVersao',C(),b.dataset.ver);$('#dVer').close();if(r.giraId){cur=r.giraId;render()}toast('Versão restaurada. A anterior também ficou guardada.')}catch(x){b.disabled=false}});
+
+/* ---------- Instalar na tela inicial (só no endereço próprio) ---------- */
+let instEvt=null;
+const standalone=()=>{try{return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch(e){return false}};
+const ehIOS=()=>/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEvt=e;if(D&&tab==='giras'&&!drag)render()});
+addEventListener('appinstalled',()=>{instEvt=null;ls.set('inst','1');toast('App instalado! Procure o ícone “TEULO” na tela inicial.');render()});
+function bannerInst(){if(!API||standalone()||ls.get('inst'))return '';
+  const x='<button class="x" type="button" data-a="instFecha" aria-label="Não mostrar mais">×</button>';
+  if(instEvt)return `<div class="inst"><span class="ii">📲</span><span><b>Instale o app no celular</b>Fica um ícone na tela inicial e abre com um toque.</span><button class="btn pri" type="button" data-a="instalar">Instalar</button>${x}</div>`;
+  if(ehIOS())return `<div class="inst"><span class="ii">📲</span><span><b>Coloque o app na tela inicial</b>No Safari, toque em <b>Compartilhar</b> (o quadrado com a seta para cima) e depois em <b>Adicionar à Tela de Início</b>.</span>${x}</div>`;
+  return ''}
+async function instalar(){if(!instEvt)return;instEvt.prompt();try{const c=await instEvt.userChoice;if(c&&c.outcome==='accepted')ls.set('inst','1')}catch(e){}instEvt=null;render()}
 
 /* ---------- Eventos ---------- */
 document.addEventListener('click',async e=>{
@@ -669,6 +737,14 @@ document.addEventListener('click',async e=>{
   if(a==='novoP')openForm(null);
   if(a==='enviarL')irTab('enviar');
   if(a==='tabFila')irTab('fila');
+  if(a==='agenda')window.open(AGENDA,'_blank','noopener');
+  if(a==='agShare'){const t='Agenda das giras da TEULO: '+AGENDA;try{if(navigator.share){await navigator.share({title:'Agenda das giras',text:'Agenda das giras da TEULO',url:AGENDA});return}}catch(x){return}try{await navigator.clipboard.writeText(t);toast('Link da agenda copiado. É só colar no WhatsApp.')}catch(x){window.open('https:\/\/wa.me/?text='+encodeURIComponent(t),'_blank','noopener')}}
+  if(a==='outro'){enviado=null;render()}
+  if(a==='instalar')instalar();
+  if(a==='instFecha'){ls.set('inst','1');render()}
+  if(a==='colar'){const el=$('#eL');let t='';try{t=await navigator.clipboard.readText()}catch(x){}
+    if(t&&el){el.value=(el.value.trim()?el.value.trim()+'\n':'')+t.trim();rasc.links=el.value;guardaRasc();prevLinks();if(!linksDe(t).length)toast('O que estava copiado não é um link do YouTube. Copie o link do vídeo e tente de novo.')}
+    else if(el){el.focus();toast('Toque e segure no campo abaixo e escolha “Colar”.')}}
   if(a==='ext'){const qq=q.trim();if(qq.length<3){toast('Digite um nome ou trecho na busca primeiro.');$('#q').focus();return}st('Buscando…');try{ext={q:qq,r:await run('buscarExterno',qq)}}catch(x){toast(x.message);ext=null}st('');renderExt()}
   if(a==='extNovo'){const x=ext.r[+b.dataset.x];openForm(null,{nome:x.titulo.replace(/^Ponto d[eao]s?\s+[^–-]+[–-]\s*/i,'')||x.titulo,linha:linhaDe(x.linha.split(',')[0]),link_fonte:x.link,letra:x.letra||'',fonte_letra:x.letra?'pontosdeumbanda.com.br':''})}
   if(a==='proc'){b.disabled=true;b.textContent='Analisando…';await processar([b.dataset.id]).catch(()=>{})}
@@ -679,13 +755,15 @@ document.addEventListener('click',async e=>{
   if(a==='pin'){$('#pin').value='';$('#dPin').showModal()}
   if(a==='login')irLogin();
 });
-document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;fe='';chipsBanco();listaBanco()}});
+document.addEventListener('input',e=>{if(e.target.id==='eL'){rasc.links=e.target.value;guardaRasc();prevLinks()}if(e.target.id==='eO'){rasc.obs=e.target.value;guardaRasc()}if(e.target.id==='q'){q=e.target.value;fe='';chipsBanco();listaBanco()}});
 document.addEventListener('change',e=>{if(e.target.id==='ord'){ord=e.target.value;ls.set('ord',ord);listaBanco()}});
 document.addEventListener('submit',async e=>{if(e.target.id!=='fE')return;e.preventDefault();
   const nEl=$('#eN'),nome=nEl?nEl.value.trim():'';if(nEl)ls.set('nome',nome);$('#eS').disabled=true;
-  try{const r=await act('enviarLinks',C(),$('#eL').value,nome,$('#eO').value);
-    const msg=[];if(r.novos.length)msg.push(`${r.novos.length} vídeo${r.novos.length>1?'s':''} na fila`);if(r.daPlaylist)msg.push(`${r.daPlaylist} vieram de playlist`);if(r.repetidos.length)msg.push(`${r.repetidos.length} já enviado${r.repetidos.length>1?'s':''} antes`);toast(msg.join(' · '));
-    if(r.novos.length&&D.cfg.gemini)await processar(r.novos)}catch(x){}
+  $('#eS').textContent='Enviando…';
+  try{const r=await run('enviarLinks',C(),$('#eL').value,nome,($('#eO')||{}).value||'');
+    const msg=[];if(r.novos.length)msg.push(`${r.novos.length===1?'1 vídeo vai':r.novos.length+' vídeos vão'} ser analisado${r.novos.length>1?'s':''}`);if(r.daPlaylist)msg.push(`${r.daPlaylist} vieram da playlist`);if(r.repetidos.length)msg.push(`${r.repetidos.length===1?'1 link já tinha':r.repetidos.length+' links já tinham'} sido enviado${r.repetidos.length>1?'s':''} antes`);
+    rasc={};guardaRasc();enviado=esc(msg.join('. ')+'.');setData(r);scrollTo(0,0);
+    if(r.novos.length&&D.cfg.gemini)processar(r.novos).catch(()=>{})}catch(x){trataErro(x)}
   const s=$('#eS');if(s)s.disabled=false});
 document.addEventListener('change',e=>{const sel=e.target.closest('[data-papel]');if(sel)act('setPapel',C(),sel.dataset.papel,sel.value).then(()=>toast('Papel atualizado.')).catch(()=>{})});
 for(const d of $$('dialog'))d.addEventListener('click',e=>{if(e.target===d)d.close()});
@@ -693,6 +771,9 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 if(API)addEventListener('popstate',ev=>{const t=(ev.state&&ev.state.t)||location.hash.slice(1);if(!VIEWS.includes(t))return;for(const d of $$('dialog[open]'))d.close();irTab(t,true)});
 else try{google.script.history.setChangeHandler(ev=>{const t=(ev.state&&ev.state.t)||(ev.location&&ev.location.hash);if(!VIEWS.includes(t))return;for(const d of $$('dialog[open]'))d.close();irTab(t,true)})}catch(x){}
 
+if(API){try{if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(x){}
+  try{const q=new URLSearchParams(location.search),t=[q.get('url'),q.get('text'),q.get('title')].filter(Boolean).join(' ');
+    if(/youtu/i.test(t)){const L=linksDe(t).map(x=>x.w);rasc.links=[rasc.links||'',...L].filter(Boolean).join('\n');guardaRasc();tab='enviar';history.replaceState(null,'',location.pathname+'#enviar')}}catch(x){}}
 try{const c=JSON.parse(localStorage.getItem('cache')||'null');if(c&&c.pontos&&c.cfg){setData(c,true);st('Atualizando…')}}catch(x){}
 run('getData',C()).then(d=>{st('');if(!pend)setData(d);
   if(API){const h=location.hash.slice(1);if(VIEWS.includes(h)&&h!==tab)irTab(h,true);return}
