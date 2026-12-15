@@ -46,6 +46,8 @@ h2{margin:0;font-size:22px;line-height:1.2}
 .inst{display:none;align-items:center;gap:12px;border:2px solid var(--band);border-radius:16px;padding:12px 14px;margin:0 0 16px;font-size:16px}
 .inst.on{display:flex}.inst span{flex:1}.inst b{display:block}
 .inst .x{border:0;background:none;color:var(--mut);font-size:24px;min-width:40px;min-height:40px;cursor:pointer}
+.aviso.geral{border-left:4px solid var(--acc);color:var(--ink);font-size:17px}
+.linha{white-space:pre-line}
 footer{margin-top:32px;color:var(--mut);font-size:15px;text-align:center}
 @media(max-width:420px){.gira{grid-template-columns:60px 1fr;gap:12px;padding:14px}.dia b{font-size:26px}}
 </style>
@@ -72,18 +74,18 @@ function gcal(g) {
   const ini = g.data.replace(/-/g, '') + 'T' + String(h).padStart(2, '0') + String(m).padStart(2, '0') + '00';
   const fimH = Math.min(h + 3, 23);
   const fim = g.data.replace(/-/g, '') + 'T' + String(fimH).padStart(2, '0') + String(m).padStart(2, '0') + '00';
-  const det = [g.atendimento && 'Atendimento: ' + g.atendimento, g.doacoes && 'Doações que aceitamos: ' + g.doacoes, g.aviso].filter(Boolean).join('\n');
+  const det = [g.atendimento && 'Atendimento: ' + g.atendimento, (g.doacoes || A.doacoes) && 'Doações que aceitamos: ' + (g.doacoes || A.doacoes), g.aviso].filter(Boolean).join('\n');
   const q = new URLSearchParams({ action: 'TEMPLATE', text: g.titulo + ' · TEULO', dates: ini + '/' + fim, ctz: 'America/Sao_Paulo', details: det, location: A.endereco || '' });
   return 'https://calendar.google.com/calendar/render?' + q.toString();
 }
 function textoGira(g) {
   return [`${g.titulo} · TEULO`, `${fd(g.data, { weekday: 'long', day: 'numeric', month: 'long' })}, às ${horaTxt(g.hora)}`,
-    g.atendimento && `Atendimento: ${g.atendimento}`, g.doacoes && `Doações que aceitamos: ${g.doacoes}`, g.aviso, A.endereco && `Endereço: ${A.endereco}`, location.href.split('#')[0]].filter(Boolean).join('\n');
+    g.atendimento && `Atendimento: ${g.atendimento}`, (g.doacoes || A.doacoes) && `Doações que aceitamos: ${g.doacoes || A.doacoes}`, g.aviso, A.endereco && `Endereço: ${A.endereco}`, location.href.split('#')[0]].filter(Boolean).join('\n');
 }
 function render() {
   $('#casa').textContent = A.casa;
   $('#info').innerHTML = [A.endereco && `<span>📍 <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(A.endereco)}" target="_blank" rel="noopener">${esc(A.endereco)}</a></span>`,
-    A.contato && `<span>💬 ${esc(A.contato)}</span>`].filter(Boolean).join('');
+    A.contato && `<span>💬 ${esc(A.contato)}</span>`].filter(Boolean).join('') + (A.aviso ? `<div class="aviso geral">${esc(A.aviso)}</div>` : '');
   if (!A.giras.length) { $('#lista').innerHTML = '<p class="vazio">Nenhuma gira aberta marcada por enquanto. Volte em breve.</p>'; return; }
   let h = '', mes = '';
   A.giras.forEach((g, i) => {
@@ -93,7 +95,7 @@ function render() {
       <div class="dia" aria-hidden="true"><span>${esc(fd(g.data, { weekday: 'short' }))}</span><b>${esc(g.data.slice(8))}</b></div>
       <div><h2>${esc(g.titulo)}</h2><p class="quando">${esc(fd(g.data, { weekday: 'long', day: 'numeric', month: 'long' }))}, às ${esc(horaTxt(g.hora))}</p>
       ${g.atendimento ? `<div class="linha"><b>Quem atende</b>${esc(g.atendimento)}</div>` : ''}
-      ${g.doacoes ? `<div class="linha"><b>Doações que aceitamos</b>${esc(g.doacoes)}</div>` : ''}
+      ${(g.doacoes || A.doacoes) ? `<div class="linha"><b>Doações que aceitamos</b>${esc(g.doacoes || A.doacoes)}</div>` : ''}
       ${g.aviso ? `<div class="aviso">${esc(g.aviso)}</div>` : ''}
       <div class="acts"><a class="btn" href="${esc(gcal(g))}" target="_blank" rel="noopener">📅 Pôr na minha agenda</a><button class="btn" type="button" data-i="${i}">↗ Enviar para alguém</button></div></div></article>`;
   });
