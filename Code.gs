@@ -13,7 +13,7 @@
  *
  * Propriedades do script (Configurações do projeto > Propriedades do script):
  *   GEMINI_API_KEY   obrigatória p/ o identificador (grátis em aistudio.google.com)
- *   YOUTUBE_API_KEY  opcional: descrição, comentários, duração e PLAYLISTS
+ *   YOUTUBE_API_KEY  opcional: descrição, comentários, duração, PLAYLISTS e links do SPOTIFY
  *   LOGIN_URL        link do app auxiliar "TEULO Login" (ativa o login com Google)
  *   LOGIN_AUD        preenchida sozinha no 1º login de um administrador (identifica o app de login)
  *   ADMIN_EMAILS     e-mails de administradores, separados por vírgula
@@ -632,6 +632,81 @@ function expandePlaylist_(pl) {
   }
   return ids.slice(0, MAX_PLAYLIST);
 }
+/* ---------------- Spotify: acha a mesma gravação no YouTube ---------------- */
+
+/** Ids de faixas do Spotify (open.spotify.com/…/track/ID, spotify:track:ID e links curtos spotify.link). */
+function extrairSpotify_(texto) {
+  const out = [];
+  String(texto || '').split(/[\s,;]+/).forEach(t => {
+    let id = (t.match(/spotify\.com\/(?:[a-z-]+\/)?(?:embed\/)?track\/([A-Za-z0-9]{22})/) || t.match(/spotify:track:([A-Za-z0-9]{22})/) || [])[1];
+    if (!id && /^(https?:\/\/)?(spotify\.link|spotify\.app\.link)\//i.test(t)) id = spotifyCurto_(t);
+    if (id && out.indexOf(id) < 0) out.push(id);
+  });
+  return out.slice(0, 30);
+}
+function spotifyCurto_(url) {
+  let u = /^https?:/i.test(url) ? url : 'https://' + url;
+  for (let i = 0; i < 4; i++) {
+    try {
+      const r = UrlFetchApp.fetch(u, { muteHttpExceptions: true, followRedirects: false });
+      const h = r.getAllHeaders(), loc = h.Location || h.location;
+      const txt = loc ? '' : r.getContentText();
+      const alvo = loc || (txt.match(/open\.spotify\.com\/(?:[a-z-]+\/)?track\/[A-Za-z0-9]{22}/) || [])[0];
+      if (!alvo) return '';
+      const id = (String(alvo).match(/track\/([A-Za-z0-9]{22})/) || [])[1];
+      if (id) return id;
+      u = String(alvo);
+    } catch (x) { return ''; }
+  }
+  return '';
+}
+function desescapa_(s) {
+  return String(s || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+}
+/** Nome da faixa e artista, pelas páginas públicas do Spotify (sem login). */
+function infoSpotify_(id) {
+  const url = 'https://open.spotify.com/track/' + id;
+  let titulo = '', artista = '';
+  try {
+    const o = busca_('https://open.spotify.com/oembed?url=' + encodeURIComponent(url));
+    if (o.code === 200) titulo = JSON.parse(o.text).title || '';
+  } catch (x) { }
+  try {
+    const p = busca_(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; TEULO)', 'Accept-Language': 'pt-BR' } });
+    if (p.code === 200) {
+      const og = (re) => desescapa_((p.text.match(re) || [])[1] || '');
+      if (!titulo) titulo = og(/<meta[^>]+property="og:title"[^>]+content="([^"]*)"/);
+      const desc = og(/<meta[^>]+property="og:description"[^>]+content="([^"]*)"/);
+      if (desc) artista = desc.split(' · ')[0];
+      if (!artista) artista = og(/<meta[^>]+name="music:musician_description"[^>]+content="([^"]*)"/);
+      if (!artista) artista = og(/"artists":\[\{[^}]*?"name":"([^"]+)"/);
+      if (!artista) { const t = og(/<title>([^<]*)<\/title>/); const mm = t.match(/(?:by|de|por)\s+(.+?)\s*\|\s*Spotify/i); if (mm) artista = mm[1]; }
+    }
+  } catch (x) { }
+  return { id, url, titulo: titulo.trim(), artista: artista.trim() };
+}
+/** Busca o vídeo do YouTube que mais combina com a faixa; '' se nenhum parecer o mesmo ponto. */
+function achaNoYouTube_(info) {
+  const key = prop_('YOUTUBE_API_KEY');
+  if (!key || !info.titulo) return null;
+  const q = info.titulo + (info.artista ? ' ' + info.artista : '');
+  const r = busca_('https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=6&q=' + encodeURIComponent(q) + '&key=' + encodeURIComponent(key));
+  if (r.code !== 200) return null;
+  const alvo = norm_(info.titulo).split(' ').filter(w => w.length > 2);
+  const art = norm_(info.artista).split(' ').filter(w => w.length > 2);
+  let melhor = null;
+  (JSON.parse(r.text).items || []).forEach((it, i) => {
+    const v = it.id && it.id.videoId; if (!v) return;
+    const t = norm_(desescapa_(it.snippet.title) + ' ' + desescapa_(it.snippet.channelTitle));
+    const tem = w => (' ' + t + ' ').indexOf(' ' + w + ' ') >= 0;
+    const cob = alvo.length ? alvo.filter(tem).length / alvo.length : 0;
+    const pts = cob * 10 + (art.length && art.some(tem) ? 3 : 0) - i * 0.3;
+    if (cob >= 0.6 && (!melhor || pts > melhor.pts)) melhor = { v, pts, titulo: desescapa_(it.snippet.title) };
+  });
+  return melhor;
+}
+
 /** Assinatura mantida: (cred, texto, nome, obs). Com login ativo, o nome vem da conta Google. */
 function enviarLinks(cred, texto, nome, obs) {
   const m = exigeMembro_(cred);
@@ -639,8 +714,22 @@ function enviarLinks(cred, texto, nome, obs) {
   const pls = extrairPlaylists_(texto);
   let daPlaylist = 0;
   pls.forEach(pl => { expandePlaylist_(pl).forEach(v => { if (ids.indexOf(v) < 0) { ids.push(v); daPlaylist++; } }); });
+  const sp = extrairSpotify_(texto);
+  if (sp.length && !prop_('YOUTUBE_API_KEY')) throw new Error('Para links do Spotify, configure a YOUTUBE_API_KEY.');
+  const doSpotify = {}, naoAchados = [], spNoBanco = [];
+  const nomesBanco = {}; if (sp.length) ler_('Pontos').forEach(p => { const n = norm_(p.nome); if (n) nomesBanco[n] = p.nome; });
+  sp.forEach(sid => {
+    const info = infoSpotify_(sid);
+    const rot = info.titulo ? info.titulo + (info.artista ? ' – ' + info.artista : '') : 'música do Spotify';
+    if (info.titulo && nomesBanco[norm_(info.titulo)]) { spNoBanco.push(rot); return; }
+    const yt = achaNoYouTube_(info);
+    if (!yt) { naoAchados.push(rot); return; }
+    doSpotify[yt.v] = rot;
+    if (ids.indexOf(yt.v) < 0) ids.push(yt.v);
+  });
   ids = ids.slice(0, MAX_PLAYLIST + 10);
-  if (!ids.length) throw new Error('Nenhum link do YouTube reconhecido.');
+  if (!ids.length && !sp.length) throw new Error('Nenhum link do YouTube ou do Spotify reconhecido.');
+  if (!ids.length) return Object.assign(dados_(m), { novos: [], repetidos: spNoBanco, daPlaylist: 0, spotify: { achados: 0, naoAchados } });
   return comLock_(() => {
     const envios = ler_('Envios');
     const umaHora = Utilities.formatDate(new Date(Date.now() - 3600e3), TZ, "yyyy-MM-dd'T'HH:mm:ss");
@@ -651,13 +740,14 @@ function enviarLinks(cred, texto, nome, obs) {
     ids.forEach(v => {
       const ja = envios.find(e => e.video_id === v && e.status !== 'erro' && e.status !== 'descartado' && e.status !== 'removido');
       if (ja || noBanco[v]) { repetidos.push(v); return; }
-      const e = { id: uid_(), url: 'https://www.youtube.com/watch?v=' + v, video_id: v, titulo_video: '', enviado_por: quem, obs: limpa_(obs, 300), criado_em: agora_(), status: 'novo', resultado: '', erro: '', atualizado_em: agora_(), email: m.email || '', progresso: 'Na fila', duracao: '' };
+      const obsE = doSpotify[v] ? limpa_('Do Spotify: ' + doSpotify[v] + (obs ? ' · ' + obs : ''), 300) : limpa_(obs, 300);
+      const e = { id: uid_(), url: 'https://www.youtube.com/watch?v=' + v, video_id: v, titulo_video: '', enviado_por: quem, obs: obsE, criado_em: agora_(), status: 'novo', resultado: '', erro: '', atualizado_em: agora_(), email: m.email || '', progresso: 'Na fila', duracao: '' };
       linhas.push(e);
       novos.push(e.id);
     });
     anexar_('Envios', linhas);
     if (novos.length) log_(Object.assign({}, m, { nome: quem }), 'enviou links', novos.length + ' vídeo(s)' + (pls.length ? ' de ' + pls.length + ' playlist(s)' : ''));
-    return Object.assign(dados_(m), { novos, repetidos, daPlaylist });
+    return Object.assign(dados_(m), { novos, repetidos: repetidos.concat(spNoBanco), daPlaylist, spotify: { achados: Object.keys(doSpotify).length, naoAchados } });
   });
 }
 function lerResultados_(envioId) {
