@@ -557,10 +557,11 @@ function restaurarVersao(cred, versaoId) {
 /** Só datas, horários, atendimento, doações e avisos das giras abertas. Nada de pontos nem nomes de quem mexeu. Não exige login. */
 function getAgenda() {
   const hoje = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd');
-  const giras = ler_('Giras').filter(g => g.data >= hoje && g.publica !== 'nao')
-    .sort((a, b) => (a.data + (a.hora || '')).localeCompare(b.data + (b.hora || ''))).slice(0, 40)
+  const ini = hoje.slice(0, 4) + '-01-01', fim = (Number(hoje.slice(0, 4)) + 1) + '-12-31';
+  const giras = ler_('Giras').filter(g => g.data >= ini && g.data <= fim && g.publica !== 'nao')
+    .sort((a, b) => (a.data + (a.hora || '')).localeCompare(b.data + (b.hora || ''))).slice(0, 400)
     .map(g => ({ data: g.data, hora: g.hora || '19:00', titulo: g.titulo, atendimento: g.atendimento || '', doacoes: g.doacoes || '', aviso: g.aviso || '' }));
-  return Object.assign(agendaCfg_(), { giras });
+  return Object.assign(agendaCfg_(), { hoje, giras });
 }
 
 /** Informações gerais da agenda (editáveis no app): nome da casa, endereço, contato, doações de sempre e aviso geral. */
