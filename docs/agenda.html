@@ -152,29 +152,12 @@ function cardGira(g, i, destaque) {
 }
 function renderAno(hoje, anos) {
   const doAno = A.giras.map((g, i) => [g, i]).filter(([g]) => g.data.slice(0, 4) === ano);
-  const porDia = {}; doAno.forEach(([g, i]) => { (porDia[g.data] = porDia[g.data] || []).push(i); });
   const k = anos.indexOf(ano);
-  let h = `<h3 class="sec">Calendário do ano</h3>
-    <div class="anos">${k > 0 ? `<button class="btn" type="button" data-ano="${anos[k - 1]}" aria-label="Ano anterior">‹ ${anos[k - 1]}</button>` : ''}<b>${ano}</b>${k < anos.length - 1 ? `<button class="btn" type="button" data-ano="${anos[k + 1]}" aria-label="Próximo ano">${anos[k + 1]} ›</button>` : ''}</div>
-    <div class="legenda"><span><i></i>Dia de gira (toque para ver)</span><span><i class="p"></i>Já aconteceu</span><span><i class="h"></i>Hoje</span></div>`;
+  let h = `<h3 class="sec">Todas as giras de ${ano}</h3>
+    ${anos.length > 1 ? `<div class="anos">${k > 0 ? `<button class="btn" type="button" data-ano="${anos[k - 1]}" aria-label="Ano anterior">‹ Ver ${anos[k - 1]}</button>` : ''}<span style="flex:1"></span>${k < anos.length - 1 ? `<button class="btn" type="button" data-ano="${anos[k + 1]}" aria-label="Próximo ano">Ver ${anos[k + 1]} ›</button>` : ''}</div>` : ''}`;
   if (!doAno.length) h += `<p class="vazio">As giras de ${ano} ainda não foram divulgadas. Volte em breve.</p>`;
   else {
-    h += '<div class="meses">';
-    for (let m = 0; m < 12; m++) {
-      const mm = String(m + 1).padStart(2, '0'), pre = ano + '-' + mm + '-';
-      const n = doAno.filter(([g]) => g.data.startsWith(pre)).length;
-      const prim = new Date(+ano, m, 1).getDay(), tot = new Date(+ano, m + 1, 0).getDate();
-      let d = '';
-      for (let x = 0; x < prim; x++) d += '<span></span>';
-      for (let x = 1; x <= tot; x++) {
-        const dt = pre + String(x).padStart(2, '0'), gs = porDia[dt];
-        if (gs) { const g = A.giras[gs[0]]; d += `<button type="button" class="${dt < hoje ? 'pas' : ''}" data-ver="${gs[0]}" aria-label="${esc(fd(dt, { day: 'numeric', month: 'long' }) + ': ' + g.titulo)}">${x}</button>`; }
-        else d += `<span class="${dt === hoje ? 'hj' : ''}">${x}</span>`;
-      }
-      h += `<section class="cal ${pre === hoje.slice(0, 8) ? 'atual' : ''}"><h4>${esc(new Date(+ano, m, 1).toLocaleDateString('pt-BR', { month: 'long' }))}${n ? ` <small>· ${n}</small>` : ''}</h4>
-        <div class="sem" aria-hidden="true"><span>D</span><span>S</span><span>T</span><span>Q</span><span>Q</span><span>S</span><span>S</span></div><div class="dias">${d}</div></section>`;
-    }
-    h += '</div><h3 class="sec">Todas as giras de ' + ano + '</h3><ul class="lst">';
+    h += '<ul class="lst">';
     let mes = '';
     doAno.forEach(([g, i]) => {
       const m = fd(g.data, { month: 'long' });
