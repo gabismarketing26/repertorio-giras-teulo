@@ -49,6 +49,7 @@ h2{margin:0;font-size:22px;line-height:1.2}
 .aviso.geral{border-left:4px solid var(--acc);color:var(--ink);font-size:17px}
 .linha{white-space:pre-line}
 footer{margin-top:32px;color:var(--mut);font-size:15px;text-align:center}
+footer a{color:var(--ink);font-weight:700}
 @media(max-width:420px){.gira{grid-template-columns:60px 1fr;gap:12px;padding:14px}.dia b{font-size:26px}}
 </style>
 </head>
@@ -58,9 +59,19 @@ footer{margin-top:32px;color:var(--mut);font-size:15px;text-align:center}
  <div class="inst" id="inst"><span id="instTx"></span><button class="btn" type="button" id="instBt" hidden>Instalar</button><button class="x" type="button" id="instX" aria-label="Não mostrar mais">×</button></div>
  <div class="info" id="info"></div>
  <div id="lista"><p class="vazio">Carregando a agenda…</p></div>
- <footer>Todas as giras são abertas à assistência, salvo aviso. Chegue com antecedência.</footer>
+ <footer id="rod">Aqui tem todas as giras abertas à assistência, em caso de dúvidas entre em contato no nosso WhatsApp.</footer>
 </main>
 <script>
+function telTxt(c) {
+  const d = String(c || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+  return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : c;
+}
+function zap(c) {
+  let d = String(c || '').replace(/\D/g, '');
+  if (d.length === 10 || d.length === 11) d = '55' + d;
+  if (!/^55\d{10,11}$/.test(d)) return '';
+  return 'https://wa.me/' + d + '?text=' + encodeURIComponent('Olá! Vim pela agenda das giras do TEULO e tenho uma dúvida.');
+}
 const API = "https://script.google.com/macros/s/AKfycbz_cLPZLPjKE_7BfPelGNod_hPFtd2PXfY7QAOTQdMnlB55XTDTuGyX_dHKBgUBpo7z/exec";
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -84,8 +95,11 @@ function textoGira(g) {
 }
 function render() {
   $('#casa').textContent = A.casa;
-  $('#info').innerHTML = [A.endereco && `<span>📍 <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(A.endereco)}" target="_blank" rel="noopener">${esc(A.endereco)}</a></span>`,
-    A.contato && `<span>💬 ${esc(A.contato)}</span>`].filter(Boolean).join('') + (A.aviso ? `<div class="aviso geral">${esc(A.aviso)}</div>` : '');
+  const mapa = /^https:\/\//.test(A.mapa || '') ? A.mapa : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(A.endereco || '');
+  const wa = zap(A.contato);
+  $('#rod').innerHTML = 'Aqui tem todas as giras abertas à assistência, em caso de dúvidas entre em contato no nosso ' + (zap(A.contato) ? `<a href="${esc(zap(A.contato))}" target="_blank" rel="noopener">WhatsApp</a>` : 'WhatsApp') + '.';
+  $('#info').innerHTML = [A.endereco && `<span>📍 <a href="${esc(mapa)}" target="_blank" rel="noopener">${esc(A.endereco)}</a></span>`,
+    A.contato && (wa ? `<span>💬 <a href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp ${esc(telTxt(A.contato))}</a></span>` : `<span>💬 ${esc(A.contato)}</span>`)].filter(Boolean).join('') + (A.aviso ? `<div class="aviso geral">${esc(A.aviso)}</div>` : '');
   if (!A.giras.length) { $('#lista').innerHTML = '<p class="vazio">Nenhuma gira aberta marcada por enquanto. Volte em breve.</p>'; return; }
   let h = '', mes = '';
   A.giras.forEach((g, i) => {
