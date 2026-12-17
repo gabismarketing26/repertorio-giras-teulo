@@ -564,12 +564,13 @@ function getAgenda() {
 }
 
 /** Informações gerais da agenda (editáveis no app): nome da casa, endereço, contato, doações de sempre e aviso geral. */
-const AG_CHAVES = ['casa', 'endereco', 'contato', 'doacoes', 'aviso'];
+const AG_CHAVES = ['casa', 'endereco', 'mapa', 'contato', 'doacoes', 'aviso'];
 function agendaCfg_() {
   const m = {}; ler_('Config').forEach(r => { m[r.chave] = r.valor; });
   return {
     casa: m.casa || prop_('CASA_NOME') || 'TEULO · Tenda Espírita e Umbandista Luz de Oxum',
     endereco: m.endereco != null ? m.endereco : (prop_('CASA_ENDERECO') || ''),
+    mapa: m.mapa != null ? m.mapa : 'https://maps.app.goo.gl/VQPMviyt7fvBC1ZM6',
     contato: m.contato != null ? m.contato : (prop_('CASA_CONTATO') || ''),
     doacoes: m.doacoes || '', aviso: m.aviso || ''
   };
@@ -578,7 +579,8 @@ function saveAgendaCfg(cred, c) {
   const m = exigeEd_(cred);
   c = c || {};
   return comLock_(() => {
-    const lim = { casa: 120, endereco: 200, contato: 120, doacoes: 500, aviso: 500 };
+    if (c.mapa && !/^https:\/\/[^\s]+$/.test(String(c.mapa).trim())) throw new Error('O link do Maps precisa começar com https://');
+    const lim = { casa: 120, endereco: 200, mapa: 300, contato: 120, doacoes: 500, aviso: 500 };
     const L = ler_('Config').filter(r => AG_CHAVES.indexOf(r.chave) < 0);
     AG_CHAVES.forEach(k => L.push({ chave: k, valor: limpa_(c[k], lim[k]) }));
     reescrever_('Config', L);

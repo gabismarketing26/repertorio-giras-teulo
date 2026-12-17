@@ -276,7 +276,8 @@ dialog.full .db{flex:1;max-height:none}
  <form class="db" id="fAgCfg"><p class="muted">Aparecem na agenda pública, para todas as giras.</p>
   <label class="f">Nome da casa<input id="acCasa" maxlength="120" autocomplete="off"></label>
   <label class="f">Endereço<input id="acEnd" maxlength="200" placeholder="Rua, número, bairro, cidade" autocomplete="off"></label>
-  <label class="f">Contato<input id="acCont" maxlength="120" placeholder="Ex.: WhatsApp (11) 99999-9999" autocomplete="off"></label>
+  <label class="f">Link do endereço no Google Maps (opcional)<input id="acMapa" maxlength="300" inputmode="url" placeholder="https://maps.app.goo.gl/..." autocomplete="off" autocapitalize="off"></label>
+  <label class="f">WhatsApp da casa<input id="acCont" maxlength="120" placeholder="Ex.: (22) 99293-9333" autocomplete="off" inputmode="tel"></label>
   <label class="f">Doações que aceitamos sempre<textarea id="acDoa" rows="3" maxlength="500" placeholder="Ex.: velas brancas, alimentos não perecíveis, fraldas"></textarea></label>
   <p class="muted" style="margin:-2px 0 8px">Quando uma gira tiver doações próprias, a agenda mostra as dela no lugar destas.</p>
   <label class="f">Aviso geral (aparece no topo da agenda)<textarea id="acAv" rows="2" maxlength="500" placeholder="Ex.: Usar roupa clara. Chegar 30 minutos antes."></textarea></label>
@@ -714,8 +715,8 @@ function cardAgenda(g){const A=D.agenda||{},ed=isEd(),pub=g.publica!=='nao';
   else h+='<p class="muted">Esta gira está fechada e não aparece para a assistência.</p>';
   h+=`<div class="acts">${ed?'<button class="btn sm pri" type="button" data-a="agGira">✎ Editar o que aparece</button><button class="btn sm" type="button" data-a="agCfg">Informações da casa</button>':''}<button class="btn sm" type="button" data-a="agenda">Ver agenda</button><button class="btn sm" type="button" data-a="agShare">Compartilhar</button></div></section>`;
   return h}
-function abreAgCfg(){const A=D.agenda||{};$('#acCasa').value=A.casa||'';$('#acEnd').value=A.endereco||'';$('#acCont').value=A.contato||'';$('#acDoa').value=A.doacoes||'';$('#acAv').value=A.aviso||'';$('#dAgCfg').showModal()}
-$('#fAgCfg').onsubmit=async e=>{e.preventDefault();try{await act('saveAgendaCfg',C(),{casa:$('#acCasa').value,endereco:$('#acEnd').value,contato:$('#acCont').value,doacoes:$('#acDoa').value,aviso:$('#acAv').value});$('#dAgCfg').close();toast('Informações da agenda salvas.')}catch(x){}};
+function abreAgCfg(){const A=D.agenda||{};$('#acCasa').value=A.casa||'';$('#acEnd').value=A.endereco||'';$('#acMapa').value=A.mapa||'';$('#acCont').value=A.contato||'';$('#acDoa').value=A.doacoes||'';$('#acAv').value=A.aviso||'';$('#dAgCfg').showModal()}
+$('#fAgCfg').onsubmit=async e=>{e.preventDefault();try{await act('saveAgendaCfg',C(),{casa:$('#acCasa').value,endereco:$('#acEnd').value,mapa:$('#acMapa').value.trim(),contato:$('#acCont').value,doacoes:$('#acDoa').value,aviso:$('#acAv').value});$('#dAgCfg').close();toast('Informações da agenda salvas.')}catch(x){}};
 
 /* ---------- Instalar na tela inicial (só no endereço próprio) ---------- */
 let instEvt=null;
